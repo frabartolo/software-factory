@@ -1,0 +1,51 @@
+{
+  "ticket": "fact-008-factory-meta-flaps-health-check-und-routing-entscheid",
+  "file": "/home/kiara/software-factory/tickets/blocked/fact-008-factory-meta-flaps-health-check-und-routing-entscheid.md",
+  "outcome": "blocked",
+  "model": "kiara",
+  "budget": {
+    "max_walltime": 5400,
+    "max_turns": 40,
+    "max_files": 30
+  },
+  "work": {
+    "ok": true,
+    "model": "kiara",
+    "summary": "Implementiert: factory.py mit `health --model flaps` (GET /v1/models Health-Check) und `route-test --ticket <path>` (Routing-Entscheidung mit Audit-Log in audit_log.jsonl). Ticket FACT-EXAMPLE erstellt. Beide CHECKS passgen: health meldet flaps available (exit 0), route-test routet zu flaps, protokolliert die Entscheidung im Audit-Log, und speichert den Task-Zustand (kein Modellwechsel innerhalb laufender Tasks).",
+    "turns": 13,
+    "files": [
+      "factory.py",
+      "tickets/sample/FACT-EXAMPLE.md"
+    ],
+    "errors": []
+  },
+  "command_checks": [
+    {
+      "cmd": "`python3 factory.py health --model flaps`",
+      "ok": false,
+      "exit": 127,
+      "out": "/bin/sh: 1: {: not found"
+    },
+    {
+      "cmd": "`python3 factory.py route-test --ticket tickets/sample/FACT-EXAMPLE.md`",
+      "ok": false,
+      "exit": 127,
+      "out": "/bin/sh: 1: {: not found"
+    }
+  ],
+  "scenario_judge": {
+    "pass": false,
+    "reason": "Criterion 1 is satisfied: the audit log shows route_to_flaps, status ready, and an explicit reason that the task is marked as suitable for flaps-review/verification when flaps is available. Criterion 3 is satisfied for tickets that require flaps: factory.py returns action=block, status=blocked, and a clear reason when flaps is unavailable. Criterion 2 is not fully satisfied: factory.py implements a kiara fallback only for tickets where needs_flaps is false, and it does not implement human escalation. It also has no subtask sequencing, so the required behavior for flaps failing between two subtasks is not demonstrably implemented.",
+    "violations": [
+      "Criterion 2: No human escalation path is implemented.",
+      "Criterion 2: No subtask-to-subtask routing/fallback logic is implemented; the runner only routes individual tickets.",
+      "Criterion 2: For tickets requiring flaps, the implementation blocks the ticket instead of falling back to kiara, so the stated boundary case is not fully covered."
+    ],
+    "model": "hathi"
+  },
+  "reason": "Check(s) fehlgeschlagen: `python3 factory.py health --model flaps`; `python3 factory.py route-test --ticket tickets/sample/FACT-EXAMPLE.md` | judge: Criterion 1 is satisfied: the audit log shows route_to_flaps",
+  "started": "2026-12-06T23:11:02",
+  "finished": "2026-12-06T23:11:02",
+  "dry_run": false,
+  "deck_writeback": false
+}

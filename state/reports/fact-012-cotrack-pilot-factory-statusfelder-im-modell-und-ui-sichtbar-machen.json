@@ -1,0 +1,75 @@
+{
+  "ticket": "fact-012-cotrack-pilot-factory-statusfelder-im-modell-und-ui-sichtbar-machen",
+  "file": "/home/kiara/software-factory/tickets/blocked/fact-012-cotrack-pilot-factory-statusfelder-im-modell-und-ui-sichtbar-machen.md",
+  "outcome": "blocked",
+  "model": "kiara",
+  "budget": {
+    "max_walltime": 5400,
+    "max_turns": 40,
+    "max_files": 30
+  },
+  "work": {
+    "ok": false,
+    "model": "kiara",
+    "summary": "",
+    "turns": 40,
+    "files": [
+      ".eslintrc.json",
+      "index.html",
+      "package.json",
+      "src/App.tsx",
+      "src/components/TicketDetail.tsx",
+      "src/components/TicketList.tsx",
+      "src/globals.d.ts",
+      "src/main.tsx",
+      "src/tests/TicketDetail.test.tsx",
+      "src/tests/setup.ts",
+      "src/types.ts",
+      "tsconfig.json",
+      "tsconfig.node.json",
+      "vite.config.ts"
+    ],
+    "errors": [
+      "max_turns erreicht, kein done"
+    ]
+  },
+  "command_checks": [
+    {
+      "cmd": "npm run lint",
+      "ok": false,
+      "exit": 1,
+      "out": "> cotrack-ui@1.0.0 lint\n> eslint src/ --ext .ts,.tsx\n\n\n/home/kiara/software-factory/work/fact-012-cotrack-pilot-factory-statusfelder-im-modell-und-ui-sichtbar-machen/src/globals.d.ts\n  2:10  error  'toBeInTheDocument' is defined but never used  no-unused-vars\n  5:13  error  'ImportMeta' is defined but never used         no-unused-vars\n\n✖ 2 problems (2 errors, 0 warnings)\n\n\nWarning: React version not specified in eslint-plugin-react settings. See https://github.com/jsx-eslint/eslint-plugin-react#configuration ."
+    },
+    {
+      "cmd": "npm run build",
+      "ok": false,
+      "exit": 2,
+      "out": "> cotrack-ui@1.0.0 build\n> tsc && vite build\n\nsrc/tests/TicketDetail.test.tsx(41,1): error TS2582: Cannot find name 'describe'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.\nsrc/tests/TicketDetail.test.tsx(42,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.\nsrc/tests/TicketDetail.test.tsx(44,5): error TS2304: Cannot find name 'expect'.\nsrc/tests/TicketDetail.test.tsx(45,5): error TS2304: Cannot find name 'expect'.\nsrc/tests/TicketDetail.test.tsx(46,5): error TS2304: Cannot find name 'expect'.\nsrc/tests/TicketDetail.test.tsx(49,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.\nsrc/tests/TicketDetail.test.tsx(51,5): error TS2304: Cannot find name 'expect'.\nsrc/tests/"
+    },
+    {
+      "cmd": "npm run test",
+      "ok": true,
+      "exit": 0,
+      "out": "> cotrack-ui@1.0.0 test\n> vitest run\n\n\n RUN  v1.6.1 /home/kiara/software-factory/work/fact-012-cotrack-pilot-factory-statusfelder-im-modell-und-ui-sichtbar-machen\n\n ✓ src/tests/TicketDetail.test.tsx  (4 tests) 156ms\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  23:58:28\n   Duration  1.42s (transform 77ms, setup 92ms, collect 220ms, tests 156ms, environment 600ms, prepare 113ms)"
+    },
+    {
+      "cmd": "manual check: verify at least one ticket with no run data renders safely",
+      "ok": false,
+      "exit": 127,
+      "out": "/bin/sh: 1: manual: not found"
+    }
+  ],
+  "scenario_judge": {
+    "pass": false,
+    "reason": "Judge nicht erreichbar: hathi http://192.168.5.26:8080/v1: HTTP Error 400: Bad Request",
+    "violations": [
+      "judge-unreachable"
+    ],
+    "model": null
+  },
+  "reason": "Check(s) fehlgeschlagen: npm run lint; npm run build; manual check: verify at least one ticket with no run data renders safely | judge: Judge nicht erreichbar: hathi http://192.168.5.26:8080/v1: H",
+  "started": "2026-12-06T23:58:41",
+  "finished": "2026-12-06T23:58:41",
+  "dry_run": false,
+  "deck_writeback": false
+}

@@ -28,5 +28,10 @@
     "file": "FACT-012.md",
     "title": "FACT-012 \u2014 Cotrack Pilot: Factory-Statusfelder im Modell und UI sichtbar machen",
     "imported_at": "2026-11-17T18:27:33"
+  },
+  "104": {
+    "file": "FACT-008.md",
+    "title": "FACT-008 \u2014 Factory-Meta: flaps Health-Check und Routing-Entscheid",
+    "imported_at": "2026-11-23T22:08:36"
   }
 }

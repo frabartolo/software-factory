@@ -79,3 +79,31 @@
 {"ts": "2026-11-18T20:20:21", "ticket": "FACT-001", "station": "running", "note": "claimed"}
 {"ts": "2026-11-18T20:20:21", "ticket": "FACT-003", "station": "new", "note": "pick"}
 {"ts": "2026-11-18T20:20:21", "ticket": "FACT-003", "station": "running", "note": "claimed"}
+{"ts": "2026-12-06T22:38:18", "ticket": "FACT-013", "station": "new", "note": "pick"}
+{"ts": "2026-12-06T22:38:18", "ticket": "FACT-013", "station": "running", "note": "claimed"}
+{"ts": "2026-12-06T22:38:18", "ticket": "FACT-013", "station": "running", "note": "work-start"}
+{"ts": "2026-12-06T22:51:57", "ticket": "FACT-013", "station": "blocked", "note": "blocked"}
+{"ts": "2026-12-06T22:51:57", "ticket": "FACT-013", "station": "blocked", "note": "finish", "model": "kiara", "files": [], "cmd_ok": null}
+{"ts": "2026-12-06T22:51:57", "ticket": "fact-004-factory-meta-check-pipeline-wrapper-f-r-projekt-build-test-lint", "station": "new", "note": "pick"}
+{"ts": "2026-12-06T22:51:57", "ticket": "fact-004-factory-meta-check-pipeline-wrapper-f-r-projekt-build-test-lint", "station": "running", "note": "claimed"}
+{"ts": "2026-12-06T22:51:57", "ticket": "fact-004-factory-meta-check-pipeline-wrapper-f-r-projekt-build-test-lint", "station": "running", "note": "work-start"}
+{"ts": "2026-12-06T23:05:13", "ticket": "fact-004-factory-meta-check-pipeline-wrapper-f-r-projekt-build-test-lint", "station": "gate", "note": "waiting-review"}
+{"ts": "2026-12-06T23:05:13", "ticket": "fact-004-factory-meta-check-pipeline-wrapper-f-r-projekt-build-test-lint", "station": "gate", "note": "finish", "model": "kiara", "files": ["factory.config.json", "factory.py"], "cmd_ok": true}
+{"ts": "2026-12-06T23:05:16", "ticket": "fact-008-factory-meta-flaps-health-check-und-routing-entscheid", "station": "new", "note": "pick"}
+{"ts": "2026-12-06T23:05:16", "ticket": "fact-008-factory-meta-flaps-health-check-und-routing-entscheid", "station": "running", "note": "claimed"}
+{"ts": "2026-12-06T23:05:16", "ticket": "fact-008-factory-meta-flaps-health-check-und-routing-entscheid", "station": "running", "note": "work-start"}
+{"ts": "2026-12-06T23:11:02", "ticket": "fact-008-factory-meta-flaps-health-check-und-routing-entscheid", "station": "blocked", "note": "blocked"}
+{"ts": "2026-12-06T23:11:02", "ticket": "fact-008-factory-meta-flaps-health-check-und-routing-entscheid", "station": "blocked", "note": "finish", "model": "kiara", "files": ["factory.py", "tickets/sample/FACT-EXAMPLE.md"], "cmd_ok": false}
+{"ts": "2026-12-06T23:11:05", "ticket": "fact-011-cotrack-pilot-status-nderung-ber-dropdown-in-der-ticketansicht", "station": "new", "note": "pick"}
+{"ts": "2026-12-06T23:11:05", "ticket": "fact-011-cotrack-pilot-status-nderung-ber-dropdown-in-der-ticketansicht", "station": "running", "note": "claimed"}
+{"ts": "2026-12-06T23:11:05", "ticket": "fact-011-cotrack-pilot-status-nderung-ber-dropdown-in-der-ticketansicht", "station": "running", "note": "work-start"}
+{"ts": "2026-12-06T23:49:22", "ticket": "fact-011-cotrack-pilot-status-nderung-ber-dropdown-in-der-ticketansicht", "station": "blocked", "note": "blocked"}
+{"ts": "2026-12-06T23:49:22", "ticket": "fact-011-cotrack-pilot-status-nderung-ber-dropdown-in-der-ticketansicht", "station": "blocked", "note": "finish", "model": "kiara", "files": [".eslintrc.json", "build.js", "package.json", "public/app.js", "public/index.html", "public/style.css", "server.js", "tests/test.js"], "cmd_ok": false}
+{"ts": "2026-12-06T23:49:25", "ticket": "fact-012-cotrack-pilot-factory-statusfelder-im-modell-und-ui-sichtbar-machen", "station": "new", "note": "pick"}
+{"ts": "2026-12-06T23:49:25", "ticket": "fact-012-cotrack-pilot-factory-statusfelder-im-modell-und-ui-sichtbar-machen", "station": "running", "note": "claimed"}
+{"ts": "2026-12-06T23:49:25", "ticket": "fact-012-cotrack-pilot-factory-statusfelder-im-modell-und-ui-sichtbar-machen", "station": "running", "note": "work-start"}
+{"ts": "2026-12-06T23:58:41", "ticket": "fact-012-cotrack-pilot-factory-statusfelder-im-modell-und-ui-sichtbar-machen", "station": "blocked", "note": "blocked"}
+{"ts": "2026-12-06T23:58:41", "ticket": "fact-012-cotrack-pilot-factory-statusfelder-im-modell-und-ui-sichtbar-machen", "station": "blocked", "note": "finish", "model": "kiara", "files": [".eslintrc.json", "index.html", "package.json", "src/App.tsx", "src/components/TicketDetail.tsx", "src/components/TicketList.tsx", "src/globals.d.ts", "src/main.tsx", "src/tests/TicketDetail.test.tsx", "src/tests/setup.ts", "src/types.ts", "tsconfig.json", "tsconfig.node.json", "vite.config.ts"], "cmd_ok": false}
+{"ts": "2026-12-07T01:36:54", "ticket": "FACT-013", "station": "new", "note": "pick"}
+{"ts": "2026-12-07T01:36:54", "ticket": "FACT-013", "station": "running", "note": "claimed"}
+{"ts": "2026-12-07T01:36:54", "ticket": "FACT-013", "station": "running", "note": "work-start"}

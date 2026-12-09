@@ -57,3 +57,14 @@ Die zwei Steuerungen auf main zu einem Ablauf machen. Eine Karte aus Deck Ready 
 max_walltime: 45m
 max_turns: 16
 max_files: 10
+
+
+## Factory-Result
+- outcome: blocked
+- model: kiara
+- turns: 13
+- files: []
+- errors: ['Agent-JJSON unlesbar nach 3 Versuchen']
+- command-checks:
+  - (keine)
+- note: Implementer hat keine Dateien erzeugt.

@@ -1,0 +1,47 @@
+{
+  "ticket": "fact-004-factory-meta-check-pipeline-wrapper-f-r-projekt-build-test-lint",
+  "file": "/home/kiara/software-factory/tickets/gate/fact-004-factory-meta-check-pipeline-wrapper-f-r-projekt-build-test-lint.md",
+  "outcome": "gate",
+  "model": "kiara",
+  "budget": {
+    "max_walltime": 5400,
+    "max_turns": 40,
+    "max_files": 30
+  },
+  "work": {
+    "ok": true,
+    "model": "kiara",
+    "summary": "Created factory.py (check runner with argparse, subprocess execution, structured JSON results) and factory.config.json (project config with cotrack checks). Both CHECKS pass: dry-run shows commands without executing, and real run executes all 3 commands in order, captures stdout/stderr/returncode, and writes structured results to check_results.json. Edge cases (no checks, failing commands) are handled with explicit reporting and graceful continuation.",
+    "turns": 6,
+    "files": [
+      "factory.config.json",
+      "factory.py"
+    ],
+    "errors": []
+  },
+  "command_checks": [
+    {
+      "cmd": "python3 factory.py check --repo cotrack --dry-run",
+      "ok": true,
+      "exit": 0,
+      "out": "[DRY-RUN] Would execute: echo 'build: OK'\n[DRY-RUN] Would execute: echo 'test: OK'\n[DRY-RUN] Would execute: echo 'lint: OK'\n\nSUMMARY: 0 passed, 0 failed out of 3 checks.\nResults written to check_results.json"
+    },
+    {
+      "cmd": "python3 factory.py check --repo cotrack",
+      "ok": true,
+      "exit": 0,
+      "out": "[CHECK 1/3] Executing: echo 'build: OK'\n  PASSED\n[CHECK 2/3] Executing: echo 'test: OK'\n  PASSED\n[CHECK 3/3] Executing: echo 'lint: OK'\n  PASSED\n\nSUMMARY: 3 passed, 0 failed out of 3 checks.\nResults written to check_results.json"
+    }
+  ],
+  "scenario_judge": {
+    "pass": true,
+    "reason": "Alle Akzeptanzkriterien sind im Code nachweisbar umgesetzt: Die Checks werden in konfigurierter Reihenfolge ausgeführt, bei fehlenden Checks wird explizit ein Status 'no_checks_configured' mit Warnung und Zusammenfassung erzeugt, und bei fehlgeschlagenen Checks wird der Fehler protokolliert, die Ausführung fortgesetzt und eine汇总-Summary erstellt.",
+    "violations": [],
+    "model": "hathi"
+  },
+  "reason": "",
+  "started": "2026-12-06T23:05:13",
+  "finished": "2026-12-06T23:05:13",
+  "dry_run": false,
+  "deck_writeback": false
+}

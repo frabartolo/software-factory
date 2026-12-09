@@ -1,0 +1,67 @@
+{
+  "ticket": "fact-011-cotrack-pilot-status-nderung-ber-dropdown-in-der-ticketansicht",
+  "file": "/home/kiara/software-factory/tickets/blocked/fact-011-cotrack-pilot-status-nderung-ber-dropdown-in-der-ticketansicht.md",
+  "outcome": "blocked",
+  "model": "kiara",
+  "budget": {
+    "max_walltime": 5400,
+    "max_turns": 40,
+    "max_files": 30
+  },
+  "work": {
+    "ok": true,
+    "model": "kiara",
+    "summary": "Implemented a status-change dropdown in the cotrack ticket detail view. The dropdown shows only valid factory statuses (new, ready, in_progress, done) and only allows transitions permitted by business rules. Status changes persist via file-based storage (tickets.json) and the UI updates immediately after a successful save. All 11 tests pass, lint is clean, and build succeeds.",
+    "turns": 33,
+    "files": [
+      ".eslintrc.json",
+      "build.js",
+      "package.json",
+      "public/app.js",
+      "public/index.html",
+      "public/style.css",
+      "server.js",
+      "tests/test.js"
+    ],
+    "errors": []
+  },
+  "command_checks": [
+    {
+      "cmd": "npm run lint",
+      "ok": true,
+      "exit": 0,
+      "out": "> cotrack@1.0.0 lint\n> eslint . --ext .js"
+    },
+    {
+      "cmd": "npm run build",
+      "ok": true,
+      "exit": 0,
+      "out": "> cotrack@1.0.0 build\n> node build.js\n\nBuild complete. Files copied to dist/"
+    },
+    {
+      "cmd": "npm run test",
+      "ok": true,
+      "exit": 0,
+      "out": "> cotrack@1.0.0 test\n> node --test tests/test.js\n\n✔ server starts and ticket is loaded (73.204674ms)\n✔ valid transition: new -> ready (17.806134ms)\n✔ valid transition: ready -> in_progress (13.629972ms)\n✔ valid transition: in_progress -> done (10.656614ms)\n✔ valid transition: in_progress -> ready (back) (10.20456ms)\n✔ invalid transition: new -> in_progress is rejected (3.493608ms)\n✔ invalid transition: done -> ready is rejected (7.818408ms)\n✔ invalid status value is rejected (2.462217ms)\n✔ status persists after change (file-based) (5.034187ms)\n✔ ticket not found returns 404 (2.433394ms)\n✔ cleanup (0.883889ms)\nℹ tests 11\nℹ suites 0\nℹ pass 11\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 320.462023"
+    },
+    {
+      "cmd": "manual check: open ticket detail, change status, refresh page",
+      "ok": false,
+      "exit": 127,
+      "out": "/bin/sh: 1: manual: not found"
+    }
+  ],
+  "scenario_judge": {
+    "pass": false,
+    "reason": "Judge nicht erreichbar: hathi http://192.168.5.26:8080/v1: HTTP Error 400: Bad Request",
+    "violations": [
+      "judge-unreachable"
+    ],
+    "model": null
+  },
+  "reason": "Check(s) fehlgeschlagen: manual check: open ticket detail, change status, refresh page | judge: Judge nicht erreichbar: hathi http://192.168.5.26:8080/v1: H",
+  "started": "2026-12-06T23:49:22",
+  "finished": "2026-12-06T23:49:22",
+  "dry_run": false,
+  "deck_writeback": false
+}

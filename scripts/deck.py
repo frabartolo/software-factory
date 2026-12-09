@@ -190,6 +190,21 @@ class DeckClient:
                 "Das Nextcloud-Zertifikat ist selbstsigniert und enthält keinen Hostnamen. "
                 "Setze in der Env-Datei NC_TLS_VERIFY=false."
             )
+        if isinstance(reason, ConnectionRefusedError) or (
+            isinstance(reason, OSError) and getattr(reason, "errno", None) == 111
+        ):
+            return (
+                f"Nextcloud/Apache auf {self.credentials.base_url} hat die Verbindung "
+                "abgelehst (Connection refused). Host ist erreichbar, aber Port 443 "
+                "antwortet nicht — meist kurzes Service-Down bzw. Apache-Neustart. "
+                "Kein Factory-Code-Fehler, nach einigen Minuten neu ausführen."
+            )
+        if isinstance(reason, (socket.timeout, TimeoutError)):
+            return (
+                f"Nextcloud auf {self.credentials.base_url} antwortet zu langsam "
+                "(Timeout). Kein Factory-Code-Fehler, nach einigen Minuten neu "
+                "ausführen."
+            )
         return f"Nextcloud ist nicht erreichbar: {reason}"
 
 

@@ -250,6 +250,45 @@ def deck_move_card(card_id, stack_id, done=False):
     return s, body
 
 
+# Kanban-Reihenfolge (Deck liefert die Stacks ohne sinnvolle Reihenfolge)
+_CANONICAL_STACK_ORDER = [
+    "Backlog / Neu",
+    "Ready / Bereit",
+    "Running / In Arbeit",
+    "Waiting Review / Gate",
+    "Approved / Freigegeben",
+    "Done / Erledigt",
+    "Blocked / Failed",
+]
+
+
+def _deck_state_summary() -> str:
+    """Ehrliche Board-Kurzsummarie: 'Stacktitel=count · ...  (Summe N)'.
+    Nur zur Meldung — liest die Stacks inkl. Karten von der Deck-API."""
+    try:
+        status, body = deck_http("GET",
+            f"/index.php/apps/deck/api/v1.0/boards/{BOARD_ID}/stacks")
+    except Exception:
+        return ""
+    if status != 200:
+        return ""
+    try:
+        data = json.loads(body)
+    except Exception:
+        return ""
+    stacks = data.get("data") if isinstance(data, dict) else data
+    if not isinstance(stacks, list):
+        return ""
+    stacks = [st for st in stacks if isinstance(st, dict) and not st.get("deletedAt")]
+    if not stacks:
+        return ""
+    order = {t: i for i, t in enumerate(_CANONICAL_STACK_ORDER)}
+    stacks.sort(key=lambda st: order.get(st.get("title") or "", 99))
+    parts = [f"{st.get('title', '?')}={len(st.get('cards') or [])}" for st in stacks]
+    total = sum(len(st.get("cards") or []) for st in stacks)
+    return "Board-Zustand: " + " · ".join(parts) + f"  (Summe {total})"
+
+
 def find_stack_title(stacks: dict, station: str):
     """Passt die lokale Station an einen Stack-Titel (substring)."""
     titles = STATION_STACK_TITLES.get(station, [])
@@ -439,8 +478,9 @@ def choose_models(norm: dict):
     return live
 
 
-def llm_call(name, cfg, messages, max_tokens=LLM_MAX_TOKENS, timeout=LLM_TIMEOUT, temperature=0.2):
-    """OpenAI-kompatibler Chat-Completion. Gibt den Message-Content zurück."""
+def llm_call(name, cfg, messages, max_tokens=LLM_MAX_TOKENS, timeout=LLM_TIMEOUT,
+             temperature=0.2, json_mode=True):
+    """OpenAI-kompatibler Chat-Completion. json_mode erzwingt ein JSON-Objekt."""
     if cfg["type"] == "openrouter":
         url = cfg["url"] + "/chat/completions"
         headers = {"Content-Type": "application/json",
@@ -450,11 +490,26 @@ def llm_call(name, cfg, messages, max_tokens=LLM_MAX_TOKENS, timeout=LLM_TIMEOUT
         url = cfg["url"].rstrip("/") + "/chat/completions"
         headers = {"Content-Type": "application/json"}
         model = cfg["model"]
-    body = json.dumps({"model": model, "messages": messages, "temperature": temperature,
-                       "max_tokens": max_tokens, "top_p": 1.0}).encode()
-    req = urllib.request.Request(url, data=body, method="POST", headers=headers)
-    with urllib.request.urlopen(req, context=_ctx(), timeout=timeout) as r:
-        data = json.loads(r.read().decode())
+    payload = {"model": model, "messages": messages, "temperature": temperature,
+               "max_tokens": max_tokens, "top_p": 1.0}
+
+    def _send(p):
+        body = json.dumps(p).encode()
+        req = urllib.request.Request(url, data=body, method="POST", headers=headers)
+        with urllib.request.urlopen(req, context=_ctx(), timeout=timeout) as r:
+            return json.loads(r.read().decode())
+
+    if json_mode:
+        try:
+            data = _send({**payload, "response_format": {"type": "json_object"}})
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="ignore").lower()
+            if exc.code == 400 and "response_format" in body:
+                data = _send(payload)
+            else:
+                raise
+    else:
+        data = _send(payload)
     msg = data["choices"][0]["message"]
     # kiara antwortet in "content", flaps teils nur in "reasoning_content".
     return (msg.get("content") or msg.get("reasoning_content") or "").strip()
@@ -980,7 +1035,14 @@ def main(argv=None):
         if ndir.exists():
             tickets = sorted([p for p in ndir.glob("*.md") if p.is_file()])
     if not tickets:
-        print("[runner] keine Tickets in tickets/new/ (nichts zu tun)")
+        print("[runner] keine Tickets in der Queue (tickets/new leer)")
+        summary = _deck_state_summary()
+        if summary:
+            print("[runner] " + summary)
+        print("[runner] leere Queue != alle Karten abgeschlossen — die Deck-Karten "
+              "sind die Quelle der Wahrheit (Approved/Freigegeben oder "
+              "Done/Erledigt ist ein Vorgang fertig).")
+        print("[runner] Exit: 0 (keine Aktion)")
         return 0
 
     results = []
@@ -993,8 +1055,9 @@ def main(argv=None):
     planned = sum(1 for r in results if r.get("dry_run"))
     ok_count = sum(1 for r in results if r.get("ok") and not r.get("dry_run"))
     failed = len(results) - ok_count - planned
-    print(f"[runner] FERTIG: {len(results)} Tickets, "
-          f"{ok_count} done/pass, {planned} geplant, {failed} failed/blocked")
+    print(f"[runner] Lauf fertig: {len(results)} Tickets bearbeitet — "
+          f"{ok_count} pass, {failed} failed/blocked, {planned} geplant "
+          "(Deck-Zustand = Quelle der Wahrheit)")
     return 0 if failed == 0 else 1
 
 
