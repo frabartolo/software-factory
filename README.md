@@ -36,6 +36,7 @@ scripts/
   engine.py                    # Gemeinsame Engine: Modelle, LLM, Work-Loop, Checks
   runner.py                    # Datei-Queue-Runner (nutzt engine.py)
   agent_pipeline.py            # Deck-Pipeline Neu -> Approved (nutzt engine.py)
+  locks.py                     # Prozessübergreifende Sperre pro Ticket/Karte
   validate_factory_schema.py   # Validiert Tickets gegen das Schema
 schema/
   ticket.schema.json           # Maschinenlesbares Ticket-Schema
@@ -77,3 +78,12 @@ abführen soll (z. B. `find . -type d | grep 'tickets/new'`).
 Der laufende Weg ist das Deck. `scripts/agent_pipeline.py` führt eine Karte von Neu bis Approved. Die Anforderungen, Abhängigkeiten, Rollen und Grenzen stehen in `docs/anforderungen.md`. Dieselbe Fabrik auf Jira, Zephyr Scale und Codex steht in `docs/jira-zephyr-codex.md`.
 
 Die Verzeichnisse unter `tickets/` sind der abgeleitete Puffer. `deck_sync.py` schreibt Ready-Karten noch nach `tickets/new`, der Datei-Runner liest `tickets/new`, `factory.py run-once` liest `tickets/ready`. Das ist offen und in `docs/anforderungen.md` unter „Noch nicht erfüllt“ beschrieben.
+
+## Parallele Läufe
+
+`agent_pipeline.py`, `runner.py` und `factory.py run-once` sichern jede Karte bzw. jedes Ticket mit einer Datei-Sperre unter `state/locks/` ab. Ein zweiter Lauf, der dieselbe Arbeit anstoßen will, überspringt sie statt sie doppelt zu bearbeiten. Die Sperre wird vom Betriebssystem beim Prozessende automatisch freigegeben.
+
+```
+python3 scripts/locks.py status deck-card-108
+python3 scripts/locks.py acquire ticket-FACT-013
+```

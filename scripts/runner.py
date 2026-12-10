@@ -76,6 +76,7 @@ from engine import (  # noqa: F401
     run_command_checks,
     scenario_judge,
 )
+from locks import LockBusy, ticket_lock
 
 # --- Pfade -----------------------------------------------------------------
 FACTORY_DIR = Path(__file__).resolve().parent.parent
@@ -259,6 +260,20 @@ def _deck_state_summary():
 # Prozess ein Ticket
 # =============================================================================
 def process_ticket(path, args):
+    """Bearbeitet ein Ticket unter exklusiver Sperre (überspringt Doppel-Läufe)."""
+    path = Path(path).resolve()
+    ticket_id = path.stem
+    if args.dry_run:
+        return _process_ticket_locked(path, args)
+    try:
+        with ticket_lock(f"ticket-{ticket_id}"):
+            return _process_ticket_locked(path, args)
+    except LockBusy as exc:
+        print(f"[runner] {exc} — übersprungen")
+        return {"ticket": ticket_id, "ok": True, "skipped": True}
+
+
+def _process_ticket_locked(path, args):
     path = Path(path).resolve()
     current = path
     reason = ""
@@ -424,10 +439,14 @@ def main(argv=None):
             results.append({"ticket": Path(t).stem, "ok": False,
                             "stage": "exception", "error": str(e)})
     planned = sum(1 for r in results if r.get("dry_run"))
-    ok_count = sum(1 for r in results if r.get("ok") and not r.get("dry_run"))
-    failed = len(results) - ok_count - planned
+    skipped = sum(1 for r in results if r.get("skipped"))
+    ok_count = sum(
+        1 for r in results if r.get("ok") and not r.get("dry_run") and not r.get("skipped")
+    )
+    failed = len(results) - ok_count - planned - skipped
     print(f"[runner] Lauf fertig: {len(results)} Tickets bearbeitet — "
-          f"{ok_count} pass, {failed} failed/blocked, {planned} geplant "
+          f"{ok_count} pass, {failed} failed/blocked, {planned} geplant, "
+          f"{skipped} übersprungen "
           "(Deck-Zustand = Quelle der Wahrheit)")
     return 0 if failed == 0 else 1
 

@@ -12,6 +12,7 @@ venv/
 *.env
 
 audit/*.jsonl
+state/
 logs/*
 !logs/.gitkeep
 reports/*

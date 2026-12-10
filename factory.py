@@ -47,6 +47,7 @@ from factory_common import (
     append_audit,
     extract_card_id,
 )
+from locks import LockBusy, ticket_lock
 from validate_factory_schema import (
     load_schema,
     validate_ticket,
@@ -148,10 +149,17 @@ def cmd_run_once(args: argparse.Namespace) -> int:
     if args.dry_run:
         return 0
 
-    # Nicht-dry-run: ins running-Queue verschieben (Engine führt aus)
-    target = (base / "running" / ticket.name)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    ticket.rename(target)
+    # Nicht-dry-run: ins running-Queue verschieben (Engine führt aus).
+    # Die Sperre verhindert, dass ein bereits laufender Prozess das Ticket
+    # gleichzeitig beansprucht.
+    try:
+        with ticket_lock(f"ticket-{ticket.stem}"):
+            target = (base / "running" / ticket.name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            ticket.rename(target)
+    except LockBusy as exc:
+        print(f"Übersprungen: {exc}")
+        return 1
     print(f"Verschieben: {ticket.name} → tickets/running/")
     print("Übergabe an die Engine: python3 scripts/runner.py "
           f"--ticket tickets/running/{ticket.name}  (oder scripts/agent_pipeline.py)")

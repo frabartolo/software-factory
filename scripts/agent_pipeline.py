@@ -26,6 +26,7 @@ from factory_common import (
     factory_config,
     stack_name,
 )
+from locks import LockBusy, ticket_lock
 from validate_ticket import parse_ticket
 
 Assess = Callable[[dict[str, Any], tuple[str, dict[str, Any]]], dict[str, Any]]
@@ -641,15 +642,72 @@ def run_pipeline(
     dry_run: bool = False,
     follow: bool = False,
     card_id: int | None = None,
+    lock_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
     del assess  # Die Ausführbarkeit entscheidet die vollständige Beschreibung, nicht ein zweites JSON-Urteil.
+    if dry_run:
+        return _run_pipeline(
+            deck,
+            live,
+            implement=implement,
+            critique=critique,
+            prepare=prepare,
+            dry_run=True,
+            follow=follow,
+            card_id=card_id,
+        )
+    # Konkrete Karte: sofort deren Sperre. Ohne Karten-ID wird zuerst gepickt,
+    # damit die Sperre zur tatsächlich bearbeiteten Karte passt; ein paralleler
+    # Lauf, der dieselbe Karte pickt, scheitert dann an der Sperre.
+    first_pick: tuple[dict[str, Any], str] | None = None
+    if card_id is not None:
+        key = f"deck-card-{int(card_id)}"
+    else:
+        card, source = pick_card(deck, None)
+        if card is None or source is None:
+            return []
+        first_pick = (card, source)
+        key = f"deck-card-{int(card['id'])}"
+    try:
+        with ticket_lock(key, directory=lock_dir):
+            return _run_pipeline(
+                deck,
+                live,
+                implement=implement,
+                critique=critique,
+                prepare=prepare,
+                dry_run=False,
+                follow=follow,
+                card_id=card_id,
+                first_pick=first_pick,
+            )
+    except LockBusy as exc:
+        print(f"[pipeline] {exc} — übersprungen", file=sys.stderr)
+        return []
+
+
+def _run_pipeline(
+    deck: Any,
+    live: list[tuple[str, dict[str, Any]]],
+    *,
+    implement: Implement,
+    critique: Critique,
+    prepare: Prepare | None,
+    dry_run: bool,
+    follow: bool,
+    card_id: int | None,
+    first_pick: tuple[dict[str, Any], str] | None = None,
+) -> list[dict[str, Any]]:
     implementer, intake, reviewer = assign_models(live)
     planner = prepare or default_prepare
     actions: list[dict[str, Any]] = []
     target = card_id
     rounds = 4 if follow and not dry_run else 1
-    for _ in range(rounds):
-        card, source = pick_card(deck, target)
+    for round_index in range(rounds):
+        if round_index == 0 and first_pick is not None:
+            card, source = first_pick
+        else:
+            card, source = pick_card(deck, target)
         if card is None or source is None:
             break
         if source in {stack_name("approved"), stack_name("done"), stack_name("blocked")}:
