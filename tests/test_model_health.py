@@ -169,6 +169,13 @@ class HealthCommandTest(unittest.TestCase):
         self.assertEqual(code, 0)
         m.assert_called_once_with(["--model", "kiara"])
 
+    def test_cmd_health_without_model_checks_all(self):
+        with mock.patch.object(model_health, "main", return_value=0) as m, \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = factory.cmd_health(argparse.Namespace(model=None))
+        self.assertEqual(code, 0)
+        m.assert_called_once_with([])
+
 
 if __name__ == "__main__":
     unittest.main()

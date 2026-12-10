@@ -303,9 +303,12 @@ def cmd_audit_test(args: argparse.Namespace) -> int:
 
 
 def cmd_health(args: argparse.Namespace) -> int:
-    """Prüft die Erreichbarkeit eines Modells."""
+    """Prüft die Erreichbarkeit eines (oder aller) Modellendpunkte."""
     import model_health
-    return model_health.main(["--model", args.model])
+    argv = []
+    if args.model:
+        argv.extend(["--model", args.model])
+    return model_health.main(argv)
 
 
 def cmd_route_test(args: argparse.Namespace) -> int:
@@ -412,7 +415,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.set_defaults(func=cmd_audit_test)
 
     p_he = sub.add_parser("health", help="Prüft die Modell-Erreichbarkeit")
-    p_he.add_argument("--model", required=True, help="Modell: kiara|flaps|hathi")
+    p_he.add_argument("--model", help="nur dieses Modell prüfen (kiara|flaps|hathi); default: alle")
     p_he.set_defaults(func=cmd_health)
 
     p_rt = sub.add_parser("route-test", help="Zeigt die Routing-Entscheidung")
