@@ -1,0 +1,35 @@
+[project]
+name = "software-factory"
+version = "0.1.0"
+description = "Lokale Software-Factory: Deck-Karten mit getrennten Agenten bis Approved"
+requires-python = ">=3.10"
+dependencies = [
+    "PyYAML>=6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+# Laufzeit- und Scratch-Verzeichnisse nicht linten.
+extend-exclude = [
+    ".backup-*",
+    "work",
+    "worktrees",
+    "repos",
+    "__pycache__",
+]
+
+[tool.ruff.lint]
+# E/F = pycodestyle/pyflakes, I = isort, UP = pyupgrade.
+select = ["E", "F", "I", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"

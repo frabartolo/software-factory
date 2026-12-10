@@ -1,0 +1,4 @@
+# Entwicklungs- und Test-Abhängigkeiten (zusätzlich zu requirements.txt).
+-r requirements.txt
+pytest>=8
+ruff>=0.6
