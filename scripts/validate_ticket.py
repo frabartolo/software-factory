@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,7 +24,11 @@ REQUIRED_SECTIONS = (
     "Checks",
     "Budget",
 )
+# Empfohlen, aber nicht hart erzwungen: agent_pipeline kommt ohne aus und
+# trägt den Abschnitt beim Intake selbst nach.
+RECOMMENDED_SECTIONS = ("Dependencies",)
 BUDGET_KEYS = ("max_walltime", "max_turns", "max_files")
+WALLTIME_RE = re.compile(r"^\d+\s*(ms|h|m|s)?$", re.IGNORECASE)
 CASE_GROUPS = (
     ("Normalfall", "Normal case"),
     ("Grenzfall", "Boundary case", "Boundary"),
@@ -41,6 +46,7 @@ class Ticket:
     meta: dict[str, Any] = field(default_factory=dict)
     path: Path | None = None
     sections: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
 
 
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str, list[str]]:
@@ -93,6 +99,16 @@ def section_map(body: str) -> tuple[dict[str, str], list[str]]:
     return sections, errors
 
 
+def _budget_values(budget: str) -> dict[str, str]:
+    """Liest 'schlüssel: Wert'-Zeilen aus dem Budget-Abschnitt."""
+    values: dict[str, str] = {}
+    for line in budget.splitlines():
+        match = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$", line)
+        if match:
+            values[match.group(1)] = match.group(2).strip()
+    return values
+
+
 def parse_ticket(text: str, path: Path | None = None) -> tuple[Ticket, list[str]]:
     meta, body, errors = split_frontmatter(text)
     sections, section_errors = section_map(body)
@@ -115,6 +131,20 @@ def parse_ticket(text: str, path: Path | None = None) -> tuple[Ticket, list[str]
         if key not in budget:
             errors.append(f"Budget-Feld fehlt: {key}")
 
+    warnings: list[str] = []
+    for name in RECOMMENDED_SECTIONS:
+        if name not in sections or not sections[name].strip():
+            warnings.append(f"Empfohlener Abschnitt fehlt: {name}")
+
+    budget_values = _budget_values(budget)
+    walltime = budget_values.get("max_walltime")
+    if walltime is not None and not WALLTIME_RE.match(walltime):
+        warnings.append(f"Budget-Wert max_walltime ist ungültig: {walltime!r}")
+    for key in ("max_turns", "max_files"):
+        value = budget_values.get(key)
+        if value is not None and not value.isdigit():
+            warnings.append(f"Budget-Wert {key} ist keine positive Zahl: {value!r}")
+
     fallback_id = path.stem if path is not None else "UNKNOWN"
     ticket_id = str(meta.get("id") or fallback_id)
     title = str(meta.get("title") or ticket_id)
@@ -129,6 +159,7 @@ def parse_ticket(text: str, path: Path | None = None) -> tuple[Ticket, list[str]
         meta=meta,
         path=path,
         sections=sections,
+        warnings=warnings,
     )
     return ticket, errors
 
@@ -164,6 +195,8 @@ def main(argv: list[str] | None = None) -> int:
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
+    for warning in ticket.warnings:
+        print(f"WARNUNG {ticket.ticket_id}: {warning}", file=sys.stderr)
     print(f"OK {ticket.ticket_id} repo={ticket.repo or '-'} title={ticket.title}")
     return 0
 

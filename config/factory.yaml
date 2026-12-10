@@ -95,6 +95,19 @@ harness:
   hermes_env: /etc/factory/hermes.env
   observer_env: /etc/factory/observer.env
   implementation_env: none
+  # Allowlist für das "run"-Werkzeug des Implementierers (engine.py).
+  # Ist die Liste gesetzt, ERSETZT sie die eingebaute Default-Liste vollständig.
+  # Auskommentiert lassen = Default-Allowlist (python3, node, npm, ls, cat, …,
+  # git nur lesend). git-Unterbefehle werden separat geprüft.
+  # allowed_commands:
+  #   - python3
+  #   - pytest
+  #   - node
+  #   - npm
+  #   - npx
+  #   - ls
+  #   - cat
+  #   - grep
 
 worker:
   # Bootstrap führt keinen Implementierungs-Agenten aus.

@@ -6,9 +6,10 @@ Schlankes Kommandozeilen-Wrapper um die bestehende Pipeline. Es führt keine
 eigene Implementierung aus und dupliziert den Runner, sondern verdrahtet
 die vorhandenen Bausteine:
 
-    scripts/runner.py        Implementierung + Checks (Engine)
+    scripts/engine.py        Gemeinsame Engine: Modelle, LLM, Work-Loop, Checks
+    scripts/runner.py        Datei-Queue-Runner (nutzt engine.py)
+    scripts/agent_pipeline.py Deck-Pipeline Neu -> Approved (nutzt engine.py)
     scripts/worktree.py      Worktree-Lifecycle
-    scripts/audit.py         Audit-Log
     scripts/deck.py          Nextcloud Deck
     scripts/factory_common.py Konfiguration, Credentials, Policies
 
@@ -30,10 +31,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -46,6 +45,7 @@ from factory_common import (
     factory_config,
     actor_name,
     append_audit,
+    extract_card_id,
 )
 from validate_factory_schema import (
     load_schema,
@@ -61,13 +61,12 @@ def now_iso() -> str:
 
 def parse_ticket_metadata(path: Path) -> dict:
     """Liest card_id und Sektionen aus einem Ticket (ohne Validierung)."""
-    sections, _ = parse_sections(path.read_text(encoding="utf-8"))
-    meta = dict(sections)
     text = path.read_text(encoding="utf-8")
-    # card_id kann als `card_id: 99` oder `card_id=99` vorkommen
-    m = re.search(r"^\s*card_id\s*[:=]\s*(\d+)\s*$", text, re.MULTILINE)
-    if m:
-        meta["card_id"] = int(m.group(1))
+    sections, _ = parse_sections(text)
+    meta = dict(sections)
+    cid = extract_card_id(text)
+    if cid is not None:
+        meta["card_id"] = int(cid)
     return meta
 
 
@@ -78,13 +77,12 @@ def list_tickets(directory: Path) -> list[Path]:
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
-    """Listet Tickets der Queues new/ready/running auf."""
+    """Listet Tickets aller Queue-Stationen auf."""
     cfg = factory_config()
     base = cfg["paths"]["tickets"]
-    queues = {"new": "neu", "ready": "bereit", "running": "in-arbeit"}
     total = 0
     print("Tickets im Factory-Queue:")
-    for qkey in ("new", "ready", "running"):
+    for qkey in ("new", "ready", "running", "gate", "approved", "done", "blocked"):
         files = list_tickets(Path(base) / qkey)
         total += len(files)
         print(f"\n{qkey.upper()} ({len(files)}):")
@@ -105,7 +103,12 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
 
 def cmd_run_once(args: argparse.Namespace) -> int:
-    """Wählt das erste gültige ready-Ticket aus und plant den Lauf."""
+    """Prüft das erste gültige ready-Ticket und übergibt es an die Engine.
+
+    Dieser Befehl plant und übergibt nur (Verschieben ready → running).
+    Die eigentliche Umsetzung (Modell-Calls, Checks) übernimmt danach die
+    Engine: ``scripts/runner.py --ticket …`` oder ``scripts/agent_pipeline.py``.
+    """
     cfg = factory_config()
     base = Path(cfg["paths"]["tickets"])
     ready_files = list_tickets(base / "ready")
@@ -150,6 +153,8 @@ def cmd_run_once(args: argparse.Namespace) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     ticket.rename(target)
     print(f"Verschieben: {ticket.name} → tickets/running/")
+    print("Übergabe an die Engine: python3 scripts/runner.py "
+          f"--ticket tickets/running/{ticket.name}  (oder scripts/agent_pipeline.py)")
     append_audit({
         "ticket": ticket.stem,
         "event": "run_once_started",
@@ -355,7 +360,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--dry-run", action="store_true")
     p_scan.set_defaults(func=cmd_scan)
 
-    p_run = sub.add_parser("run-once", help="Startet das erste gültige ready-Ticket")
+    p_run = sub.add_parser("run-once", help="Übergibt das erste gültige ready-Ticket an die Engine")
     p_run.add_argument("--dry-run", action="store_true")
     p_run.set_defaults(func=cmd_run_once)
 

@@ -33,6 +33,9 @@ tickets/
   blocked/        # Fehler
   sample/         # Beispieldateien (nicht Teil der aktiven Queue)
 scripts/
+  engine.py                    # Gemeinsame Engine: Modelle, LLM, Work-Loop, Checks
+  runner.py                    # Datei-Queue-Runner (nutzt engine.py)
+  agent_pipeline.py            # Deck-Pipeline Neu -> Approved (nutzt engine.py)
   validate_factory_schema.py   # Validiert Tickets gegen das Schema
 schema/
   ticket.schema.json           # Maschinenlesbares Ticket-Schema

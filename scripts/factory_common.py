@@ -265,6 +265,18 @@ def resolve_project(repo_name: str) -> dict[str, Any]:
     return project
 
 
+def extract_card_id(text: str) -> str | None:
+    """Extrahiert eine Card-ID aus Ticket-Text.
+
+    Unterstützt alle Varianten, die deck_sync.py und manuell geschrieben werden:
+      card_id: 123   /   card_id=123   /   Card ID: 123   /   Card ID=123
+    """
+    m = re.search(r"^\s*card[_\s]?id\s*[:=]\s*(\d+)\s*$", text, re.MULTILINE | re.IGNORECASE)
+    if m:
+        return m.group(1)
+    return None
+
+
 def assert_check_command_safe(command: str) -> None:
     if UNSAFE_CHECK_RE.search(command):
         raise PolicyError(f"Check-Befehl ist nicht erlaubt: {command}")

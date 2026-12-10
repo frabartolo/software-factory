@@ -168,10 +168,10 @@ def is_worktree(ticket_id: str, path: Optional[Path] = None,
     p = _resolve_path(ticket_id, path, repo)
     if not p.exists():
         return False
-    return (p / ".git").exists() or (p / ".gitworktree").exists()
+    return (p / ".git").exists()
 
 
-def __main_main(argv: Optional[list[str]] = None) -> int:
+def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="FACT-003: isolierte Git-Worktree")
     ap.add_argument("command", choices=["create", "remove", "status"])
     ap.add_argument("ticket_id")
@@ -202,4 +202,4 @@ def __main_main(argv: Optional[list[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(__main_main())
+    raise SystemExit(main())

@@ -672,9 +672,9 @@ def run_pipeline(
 
 
 def _json_verdict(text: str) -> dict[str, Any]:
-    import runner
+    import engine
 
-    parsed = runner.extract_json(text)
+    parsed = engine.extract_json(text)
     if not isinstance(parsed, dict):
         return {"pass": False, "reason": "Antwort war kein JSON", "findings": ["Antwort war kein JSON"]}
     findings = parsed.get("findings") or parsed.get("violations") or []
@@ -685,9 +685,9 @@ def _json_verdict(text: str) -> dict[str, Any]:
 
 
 def _complete(model: tuple[str, dict[str, Any]], system: str, user: str) -> str:
-    import runner
+    import engine
 
-    return runner.llm_call(
+    return engine.llm_call(
         model[0],
         model[1],
         [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -696,9 +696,9 @@ def _complete(model: tuple[str, dict[str, Any]], system: str, user: str) -> str:
 
 
 def default_prepare(card: dict[str, Any], model: tuple[str, dict[str, Any]], catalog: str) -> dict[str, Any]:
-    import runner
+    import engine
 
-    raw = runner.llm_call(
+    raw = engine.llm_call(
         model[0],
         model[1],
         [
@@ -729,7 +729,7 @@ def default_prepare(card: dict[str, Any], model: tuple[str, dict[str, Any]], cat
         ],
         max_tokens=3072,
     )
-    parsed = runner.extract_json(raw)
+    parsed = engine.extract_json(raw)
     if isinstance(parsed, dict) and (parsed.get("description") or parsed.get("questions") is not None or parsed.get("dependencies") is not None):
         return {
             "usable": True,
@@ -754,10 +754,10 @@ def default_assess(card: dict[str, Any], model: tuple[str, dict[str, Any]]) -> d
 
 
 def default_implement(card: dict[str, Any], model: tuple[str, dict[str, Any]], todos: str = "") -> dict[str, Any]:
-    import runner
+    import engine
 
     description = str(card.get("description") or "")
-    norm = runner.parse_ticket(description)
+    norm = engine.parse_ticket(description)
     deps = dependency_ids(description) or []
     goal = str(norm.get("goal") or "")
     if deps:
@@ -767,8 +767,8 @@ def default_implement(card: dict[str, Any], model: tuple[str, dict[str, Any]], t
     norm["goal"] = goal
     ticket_id = ticket_label(card)
     workdir = Path(__file__).resolve().parent.parent / "work" / ticket_id
-    budget = runner.parse_budget(norm.get("budget", ""))
-    work = runner.do_work(ticket_id, norm, [model], budget, workdir)
+    budget = engine.parse_budget(norm.get("budget", ""))
+    work = engine.do_work(ticket_id, norm, [model], budget, workdir)
     return {
         "ok": bool(work.get("ok")),
         "summary": str(work.get("summary") or ""),
@@ -795,9 +795,9 @@ def default_critique(card: dict[str, Any], model: tuple[str, dict[str, Any]], wo
 
 
 def live_models() -> list[tuple[str, dict[str, Any]]]:
-    import runner
+    import engine
 
-    return runner.choose_models({})
+    return engine.choose_models({})
 
 
 def main(argv: list[str] | None = None) -> int:
