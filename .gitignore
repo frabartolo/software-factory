@@ -21,3 +21,6 @@ worktrees/*
 !worktrees/.gitkeep
 repos/*
 work/*
+# Ready-Station ist transient: Karten landen hier über deck_sync und werden
+# vom Runner abgerufen. Nicht tracken (sonst Duplikate mit tickets/new/).
+tickets/ready/*.md

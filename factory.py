@@ -46,13 +46,13 @@ from factory_common import (
     actor_name,
     append_audit,
     extract_card_id,
+    parse_kv_section,
+    parse_sections,
 )
 from locks import LockBusy, ticket_lock
 from validate_factory_schema import (
     load_schema,
     validate_ticket,
-    parse_sections,
-    parse_kv_section,
 )
 
 
@@ -305,24 +305,42 @@ def cmd_audit_test(args: argparse.Namespace) -> int:
 def cmd_health(args: argparse.Namespace) -> int:
     """Prüft die Erreichbarkeit eines Modells."""
     import model_health
-    return model_health.main([args.model])
+    return model_health.main(["--model", args.model])
 
 
 def cmd_route_test(args: argparse.Namespace) -> int:
-    """Zeigt die Routing-Entscheidung für ein Ticket."""
+    """Zeigt die Routing-Entscheidung für ein Ticket (inkl. Erreichbarkeit).
+
+    Die konfigurierten Modelle werden über ``model_health.check_route`` auf
+    Erreichbarkeit geprüft. Die effektive Besetzung wird angezeigt: Ein
+    nicht erreichbares requiredes Modell führt zu Fallback und zu einem
+    Fehler-Ende — ``route-test`` endet nicht mehr blind mit ``[OK]``, wenn
+    z. B. flaps fehlt.
+    """
+    import model_health
     cfg = factory_config()
     routing = cfg.get("routing", {})
     models = cfg["models"]
     default = models["default_worker"]
     print(f"Routing-Test (default={default}):")
-    print(f"  kiara  = implementation_default")
-    if "flaps" in routing:
-        print(f"  flaps  = review_verification")
-        print(f"  fallback bei Ausfall: {routing.get('flaps', {}).get('on_unavailable', [])}")
-    if "hathi" in routing:
-        print(f"  hathi  = occasional ({models.get('hathi_model', 'n/a')})")
-    print("[OK]")
-    return 0
+    ok = True
+    for name in ("kiara", "flaps", "hathi"):
+        route = routing.get(name)
+        if not route:
+            continue
+        role = route.get("role", "?")
+        healthy, _line = model_health.check_route(name, route)
+        if healthy:
+            print(f"  {name:6} = {role}  [erreichbar]")
+        else:
+            print(f"  {name:6} = {role}  [NICHT erreichbar]")
+            fallbacks = route.get("on_unavailable") or []
+            if fallbacks:
+                print(f"  Besetzung über Fallback: {', '.join(fallbacks)}")
+            if (route.get("health") or {}).get("required"):
+                ok = False
+    print("[OK]" if ok else "[FEHLER: requiredes Modell nicht erreichbar]")
+    return 0 if ok else 1
 
 
 def cmd_pilot_report(args: argparse.Namespace) -> int:
@@ -394,7 +412,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.set_defaults(func=cmd_audit_test)
 
     p_he = sub.add_parser("health", help="Prüft die Modell-Erreichbarkeit")
-    p_he.add_argument("--model", required=True, help="Modell: kiara|flaps")
+    p_he.add_argument("--model", required=True, help="Modell: kiara|flaps|hathi")
     p_he.set_defaults(func=cmd_health)
 
     p_rt = sub.add_parser("route-test", help="Zeigt die Routing-Entscheidung")

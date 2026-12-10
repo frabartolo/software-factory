@@ -277,6 +277,55 @@ def extract_card_id(text: str) -> str | None:
     return None
 
 
+def parse_kv_section(text: str) -> dict[str, str]:
+    """Liest 'schlüssel: Wert'-Zeilen aus einer Sektion.
+
+    Ein optionales Listen-Präfix ('- ', '* ', '+ ') wird ignoriert, damit beide
+    Formate erkannt werden: 'max_walltime: 15m' und die aus Deck-Karten über
+    übernommene '- max_walltime: 15m'. Dies ist die einzige Quelle für das
+    Budget-KV-Parsing (engine.py, validate_ticket.py, validate_factory_schema.py).
+    """
+    kv: dict[str, str] = {}
+    for line in (text or "").splitlines():
+        m = re.match(r"^\s*[-*+]?\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$", line)
+        if m:
+            kv[m.group(1)] = m.group(2).strip()
+    return kv
+
+
+def parse_sections(text: str) -> tuple[dict[str, str], list[str]]:
+    """Liest '## '-Sektionen aus Markdown-Text.
+
+    Gibt ({heading: Inhalt}, [Fehlermeldungen]) zurück. '### ' und tiefer
+    verschachtelte Headings zählen nicht als Sektionsanfang. Eine doppelt
+    auftretende Sektion wird als Fehler gemeldet (letzter Inhalt gilt).
+    Dies ist die einzige Quelle für das Sektions-Parsing (engine.py,
+    validate_ticket.py, validate_factory_schema.py, factory.py).
+    """
+    sections: dict[str, str] = {}
+    errors: list[str] = []
+    current: str | None = None
+    buffer: list[str] = []
+
+    def flush() -> None:
+        if current is None:
+            return
+        if current in sections:
+            errors.append(f"Abschnitt doppelt: {current}")
+        sections[current] = "\n".join(buffer).strip()
+
+    for line in (text or "").splitlines():
+        if line.startswith("## ") and not line.startswith("### "):
+            flush()
+            current = line[3:].strip()
+            buffer = []
+            continue
+        if current is not None:
+            buffer.append(line)
+    flush()
+    return sections, errors
+
+
 def assert_check_command_safe(command: str) -> None:
     if UNSAFE_CHECK_RE.search(command):
         raise PolicyError(f"Check-Befehl ist nicht erlaubt: {command}")

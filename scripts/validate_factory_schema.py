@@ -17,12 +17,14 @@ Exit-Code: 0 = alle Tickets gültig, 1 = mindestens ein Ticket ungültig,
 """
 
 import json
-import re
 import sys
 from pathlib import Path
 
-HEADING_RE = re.compile(r"^##\s+(.*)$")
-KV_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$")
+try:  # factory_common liegt in scripts/ (direkt aufrufbar oder als Modul).
+    from factory_common import parse_kv_section, parse_sections
+except ImportError:  # pragma: no cover - Fallback für direkten Aufruf
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from factory_common import parse_kv_section, parse_sections
 
 FALLBACK_SCHEMA = {
     "heading_prefix": "##",
@@ -52,41 +54,6 @@ def load_schema(factory_root):
     return dict(FALLBACK_SCHEMA)
 
 
-def parse_sections(text):
-    """
-    Parse '## ' Sektionen aus Markdown-Text.
-    Gibt ({heading: roher_Inhalt}, [headings in Reihenfolge]) zurück.
-    """
-    sections = {}
-    order = []
-    current = None
-    buf = []
-    for line in text.splitlines():
-        m = HEADING_RE.match(line)
-        if m:
-            if current is not None:
-                sections[current] = "\n".join(buf).strip()
-            current = m.group(1).strip()
-            if current and current not in order:
-                order.append(current)
-            buf = []
-        elif current is not None:
-            buf.append(line)
-    if current is not None and current:
-        sections[current] = "\n".join(buf).strip()
-    return sections, order
-
-
-def parse_kv_section(text):
-    """Les 'schlüssel: Wert'-Zeilen aus einer Sektion."""
-    kv = {}
-    for line in text.splitlines():
-        m = KV_RE.match(line)
-        if m:
-            kv[m.group(1)] = m.group(2).strip()
-    return kv
-
-
 def validate_ticket(path, schema):
     """Gibt eine Liste von Fehlermeldungen zurück (leere Liste = gültig)."""
     p = Path(path)
@@ -97,8 +64,8 @@ def validate_ticket(path, schema):
     except Exception as e:
         return [f"nicht lesbar: {p} ({e})"]
 
-    sections, _ = parse_sections(text)
-    errors = []
+    sections, section_errors = parse_sections(text)
+    errors = list(section_errors)
 
     if not sections:
         return [

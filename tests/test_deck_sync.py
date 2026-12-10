@@ -87,6 +87,23 @@ class DeckSyncTest(unittest.TestCase):
         self.assertIn("importiere erneut", out)
         self.assertTrue((self.target / "karte.md").exists())
 
+    def test_reimport_does_not_duplicate_in_state(self) -> None:
+        # Migration: Zustand kennt beide Karten, beide Dateien fehlen. Nach dem
+        # erneuten Import dürfen die IDs nicht doppelt in .imported.json landen.
+        self.state.parent.mkdir(parents=True, exist_ok=True)
+        self.state.write_text(json.dumps({"card_ids": [7, 8]}), encoding="utf-8")
+        self.run_sync(
+            [{"id": 7, "title": "Karte", "description": "Text"},
+             {"id": 8, "title": "Anderes", "description": "Text"}]
+        )
+        self.assertEqual(json.loads(self.state.read_text())["card_ids"], [7, 8])
+
+    def test_load_state_dedupes_existing_duplicates(self) -> None:
+        # Eine schon korumpierte Liste (doppelte IDs) wird beim Laden normalisiert.
+        self.state.parent.mkdir(parents=True, exist_ok=True)
+        self.state.write_text(json.dumps({"card_ids": [7, 8, 7, 8]}), encoding="utf-8")
+        self.assertEqual(deck_sync.load_state(), [7, 8])
+
     def test_dry_run_writes_nothing(self) -> None:
         code, out = self.run_sync(
             [{"id": 7, "title": "Karte", "description": "Text"}], ("--once", "--dry-run")

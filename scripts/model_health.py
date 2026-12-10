@@ -162,6 +162,10 @@ def ping(base: str, model: str, max_tokens: int) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Modell-Endpunkte von kiara, flaps und hathi prüfen")
     parser.add_argument(
+        "--model",
+        help="nur dieses Modell prüfen (kiara|flaps|hathi); default: alle",
+    )
+    parser.add_argument(
         "--ping",
         action="store_true",
         help="einen kurzen Satz an den erreichbaren Worker schicken",
@@ -176,8 +180,15 @@ def main(argv: list[str] | None = None) -> int:
 
     ok = True
     reached: dict[str, str] = {}
-    order = [name for name in ("kiara", "flaps", "hathi") if name in routing]
-    order.extend(name for name in routing if name not in order)
+    all_names = [name for name in ("kiara", "flaps", "hathi") if name in routing]
+    all_names.extend(name for name in routing if name not in all_names)
+    if args.model:
+        if args.model not in all_names:
+            print(f"Modell '{args.model}' unbekannt (verfübar: {', '.join(all_names)})", file=sys.stderr)
+            return 2
+        order = [args.model]
+    else:
+        order = all_names
     for name in order:
         route = routing.get(name)
         if not route:

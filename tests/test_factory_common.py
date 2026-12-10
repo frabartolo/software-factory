@@ -15,6 +15,8 @@ from factory_common import (  # noqa: E402
     check_named_approver,
     check_transition,
     extract_card_id,
+    parse_kv_section,
+    parse_sections,
 )
 
 
@@ -88,6 +90,51 @@ class SecretGuardTest(unittest.TestCase):
 
     def test_clean_payload_passes(self) -> None:
         assert_no_secrets({"ticket": "FACT-001", "event": "agent_move"})
+
+
+class ParseSectionsTest(unittest.TestCase):
+    def test_plain_sections(self) -> None:
+        text = "## Goal\n\nA\n\n## Budget\n\nmax_turns: 8\n"
+        sections, errors = parse_sections(text)
+        self.assertEqual(sections, {"Goal": "A", "Budget": "max_turns: 8"})
+        self.assertEqual(errors, [])
+
+    def test_subheadings_not_sections(self) -> None:
+        text = "## Goal\n\nA\n\n### sub\n\nB\n"
+        sections, errors = parse_sections(text)
+        self.assertEqual(list(sections), ["Goal"])
+        self.assertEqual(sections["Goal"], "A\n\n### sub\n\nB")
+        self.assertEqual(errors, [])
+
+    def test_duplicate_section_is_error(self) -> None:
+        text = "## Goal\n\nA\n\n## Goal\n\nB\n"
+        sections, errors = parse_sections(text)
+        self.assertEqual(sections["Goal"], "B")
+        self.assertEqual(errors, ["Abschnitt doppelt: Goal"])
+
+    def test_empty_text(self) -> None:
+        self.assertEqual(parse_sections(""), ({}, []))
+
+
+class ParseKVSectionTest(unittest.TestCase):
+    def test_plain_kv(self) -> None:
+        self.assertEqual(
+            parse_kv_section("max_walltime: 15m\nmax_turns: 8\n"),
+            {"max_walltime": "15m", "max_turns": "8"},
+        )
+
+    def test_list_marker_kv(self) -> None:
+        # Deck-Karten liefern '- max_walltime: 15m' (Listenpunkt).
+        self.assertEqual(
+            parse_kv_section("- max_walltime: 15m\n- max_turns: 8\n"),
+            {"max_walltime": "15m", "max_turns": "8"},
+        )
+
+    def test_list_marker_variants(self) -> None:
+        self.assertEqual(
+            parse_kv_section("* max_turns: 8\n+ max_files: 5\n"),
+            {"max_turns": "8", "max_files": "5"},
+        )
 
 
 if __name__ == "__main__":

@@ -38,14 +38,12 @@ import urllib.request
 from pathlib import Path
 
 try:  # Relative Importe je nach Einstiegspfad (scripts/ oder Projektroot).
-    from factory_common import factory_config
-    from validate_ticket import section_map
+    from factory_common import factory_config, parse_kv_section, parse_sections
 except ImportError:  # pragma: no cover - Fallback für direkten Aufruf
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from factory_common import factory_config
-    from validate_ticket import section_map
+    from factory_common import factory_config, parse_kv_section, parse_sections
 
 
 # --- Budget-Defaultwerte ---------------------------------------------------
@@ -237,7 +235,7 @@ MODELS = model_list()
 # =============================================================================
 def parse_ticket(text: str) -> dict:
     """Parsiert '## '-Sektionen in ein normalisiertes dict."""
-    sections, _errors = section_map(text or "")
+    sections, _errors = parse_sections(text or "")
     norm: dict = {}
     for key_raw, value in sections.items():
         key = key_raw.lower().strip()
@@ -258,15 +256,6 @@ def parse_ticket(text: str) -> dict:
         elif key in ("cwd", "workdir"):
             norm["cwd"] = value
     return norm
-
-
-def parse_kv_section(text: str) -> dict:
-    kv = {}
-    for line in text.splitlines():
-        m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$", line)
-        if m:
-            kv[m.group(1)] = m.group(2).strip()
-    return kv
 
 
 def parse_time_or_int(v: str):

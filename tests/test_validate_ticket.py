@@ -77,6 +77,22 @@ class ValidateTicketTest(unittest.TestCase):
         ticket, _errors = parse_ticket(VALID.replace("max_turns: 8", "max_turns: viele"))
         self.assertTrue(any("max_turns" in w for w in ticket.warnings))
 
+    def test_list_marker_budget_is_accepted(self) -> None:
+        # Deck-Karten nutzen '- max_walltime: 15m' (Listenpunkt statt bloßer 'key:').
+        list_budget = (
+            VALID.replace("max_walltime: 15m", "- max_walltime: 15m")
+            .replace("max_turns: 8", "- max_turns: 8")
+            .replace("max_files: 5", "- max_files: 5")
+        )
+        _ticket, errors = parse_ticket(list_budget)
+        self.assertEqual(errors, [])
+
+    def test_list_marker_budget_value_is_parsed(self) -> None:
+        # Mit Listen-Präfix muss der Wert trotzdem erkannt und gewarnt werden.
+        ticket, errors = parse_ticket(VALID.replace("max_turns: 8", "- max_turns: viele"))
+        self.assertEqual(errors, [])
+        self.assertTrue(any("max_turns" in w for w in ticket.warnings))
+
 
 if __name__ == "__main__":
     unittest.main()

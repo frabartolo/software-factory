@@ -103,9 +103,18 @@ def load_state():
     if path.exists():
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            return data.get("card_ids", [])
+            ids = data.get("card_ids", [])
         except (json.JSONDecodeError, OSError):
-            pass
+            return []
+        # Dedupe (Reihenfolge beibehalten), falls die Liste bereits doppelte
+        # IDs enthält (z. B. durch ältere Läufe entstanden).
+        seen = set()
+        unique: list = []
+        for card_id in ids:
+            if card_id not in seen:
+                seen.add(card_id)
+                unique.append(card_id)
+        return unique
     return []
 
 
@@ -215,7 +224,8 @@ def main(argv=None):
                   % (card_id, title, directory))
 
         create_ticket_file(card_id, title, description, args.dry_run, directory, stack)
-        imported_ids.append(card_id)
+        if card_id not in imported_ids:
+            imported_ids.append(card_id)
         imported_count += 1
 
     if not args.dry_run:

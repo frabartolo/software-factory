@@ -14,7 +14,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from factory_common import FactoryError, root
+from factory_common import FactoryError, parse_kv_section, parse_sections, root
 
 REQUIRED_SECTIONS = (
     "Goal",
@@ -74,44 +74,9 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str, list[str]]:
     return loaded, rest, errors
 
 
-def section_map(body: str) -> tuple[dict[str, str], list[str]]:
-    errors: list[str] = []
-    sections: dict[str, str] = {}
-    current: str | None = None
-    buffer: list[str] = []
-
-    def flush() -> None:
-        if current is None:
-            return
-        if current in sections:
-            errors.append(f"Abschnitt doppelt: {current}")
-        sections[current] = "\n".join(buffer).strip()
-
-    for line in body.splitlines():
-        if line.startswith("## ") and not line.startswith("### "):
-            flush()
-            current = line[3:].strip()
-            buffer = []
-            continue
-        if current is not None:
-            buffer.append(line)
-    flush()
-    return sections, errors
-
-
-def _budget_values(budget: str) -> dict[str, str]:
-    """Liest 'schlüssel: Wert'-Zeilen aus dem Budget-Abschnitt."""
-    values: dict[str, str] = {}
-    for line in budget.splitlines():
-        match = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$", line)
-        if match:
-            values[match.group(1)] = match.group(2).strip()
-    return values
-
-
 def parse_ticket(text: str, path: Path | None = None) -> tuple[Ticket, list[str]]:
     meta, body, errors = split_frontmatter(text)
-    sections, section_errors = section_map(body)
+    sections, section_errors = parse_sections(body)
     errors.extend(section_errors)
 
     for name in REQUIRED_SECTIONS:
@@ -136,7 +101,7 @@ def parse_ticket(text: str, path: Path | None = None) -> tuple[Ticket, list[str]
         if name not in sections or not sections[name].strip():
             warnings.append(f"Empfohlener Abschnitt fehlt: {name}")
 
-    budget_values = _budget_values(budget)
+    budget_values = parse_kv_section(budget)
     walltime = budget_values.get("max_walltime")
     if walltime is not None and not WALLTIME_RE.match(walltime):
         warnings.append(f"Budget-Wert max_walltime ist ungültig: {walltime!r}")
