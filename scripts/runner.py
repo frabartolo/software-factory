@@ -3,7 +3,7 @@
 
 Dünne Orchestrierung über der gemeinsamen Engine (``scripts/engine.py``):
 
-    pick (tickets/new)
+    pick (tickets/ready)
       -> VALIDATE   (schema/ticket.schema.json via validate_factory_schema.py)
       -> ROUTE      (engine.choose_models: kiara primary, flaps/hathi fallback)
       -> IMPLEMENT  (engine.do_work, Budget max_walltime/max_turns/max_files)
@@ -23,8 +23,8 @@ bleiben.
 Verwendung:
     python3 scripts/runner.py --once
     python3 scripts/runner.py --once --dry-run
-    python3 scripts/runner.py --once --ticket tickets/new/FACT-XXX.md
-    python3 scripts/runner.py --once --ticket tickets/new/FACT-XXX.md --deck-writeback
+    python3 scripts/runner.py --once --ticket tickets/ready/FACT-XXX.md
+    python3 scripts/runner.py --once --ticket tickets/ready/FACT-XXX.md --deck-writeback
 
 Exit-Codes:
     0  erfolgreich (mindestens ein Ticket verarbeitet)
@@ -86,6 +86,11 @@ STATE = FACTORY_DIR / "state"
 REPORTS = STATE / "reports"
 AUDIT_LOG = STATE / "audit.log"
 VALIDATOR = FACTORY_DIR / "scripts" / "validate_factory_schema.py"
+
+
+def queue_dir() -> Path:
+    """Die eine Datei-Queue: ``tickets/ready`` (Station „Startklar")."""
+    return TICKETS / "ready"
 
 
 # =============================================================================
@@ -417,11 +422,11 @@ def main(argv=None):
     if args.ticket:
         tickets = [args.ticket]
     else:
-        ndir = TICKETS / "new"
+        ndir = queue_dir()
         if ndir.exists():
             tickets = sorted([p for p in ndir.glob("*.md") if p.is_file()])
     if not tickets:
-        print("[runner] keine Tickets in der Queue (tickets/new leer)")
+        print("[runner] keine Tickets in der Queue (tickets/ready leer)")
         summary = _deck_state_summary()
         if summary:
             print("[runner] " + summary)

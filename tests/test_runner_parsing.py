@@ -13,7 +13,15 @@ from runner import (  # noqa: E402
     parse_budget,
     parse_time_or_int,
     parse_ticket,
+    queue_dir,
 )
+
+
+class QueueDirTest(unittest.TestCase):
+    def test_runner_reads_ready_station(self) -> None:
+        # Docs: Karten aus Ready / Bereit liegen unter tickets/ready.
+        self.assertEqual(queue_dir().name, "ready")
+        self.assertEqual(queue_dir().parent.name, "tickets")
 
 
 class ParseTimeOrIntTest(unittest.TestCase):

@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Adapter: liest Karten aus dem „Ready"-Stack des Nextcloud-Deck-Boards
-„Software Factory" und materialisiert sie als Markdown-Tickets in tickets/new.
+„Software Factory" und materialisiert sie als Markdown-Tickets in
+``tickets/ready`` — der Station, die der Datei-Runner liest.
+
+Das ist die eine Queue: Backlog-Karten werden durch den Intake nach
+„Ready / Bereit" geschoben, dieser Adapter legt sie lokal unter
+``tickets/ready`` ab, und ``runner.py`` bzw. ``factory.py run-once`` starten
+von dort. ``tickets/new`` bleibt ausschließlich der Intake-Puffer.
 
 Verbindet sich über den bestehenden DeckClient (scripts/deck.py) mit der
 Nextcloud-Deck-API. Zugangsdaten kommen aus der Factory-Env (NC_BASE /
@@ -21,7 +27,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from datetime import datetime
@@ -42,16 +47,41 @@ _SCRIPTS_DIR = _scripts_dir()
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from factory_common import FactoryError, factory_config, load_credentials  # noqa: E402
+from factory_common import FactoryError, factory_config, load_credentials, stack_name  # noqa: E402
 from deck import DeckClient  # noqa: E402
 
 BOARD_NAME = "Software Factory"
-STACK_TITLE = "Ready / Bereit"
-TICKETS_DIR = "tickets/new"
-IMPORTED_FILE = os.path.join("tickets", ".imported.json")
+DEFAULT_STACK_TITLE = "Ready / Bereit"
+TARGET_STATION = "ready"
 
 # Test-Hook: callable -> Deck-Objekt. None = echtes Deck (DeckClient).
 _deck = None
+
+
+def ready_stack() -> str:
+    """Titel des Ready-Stacks aus der Config (Fallback: Default)."""
+    try:
+        return stack_name("ready")
+    except Exception:
+        return DEFAULT_STACK_TITLE
+
+
+def target_dir() -> Path:
+    """Zielstation: ``tickets/ready`` (aus ``config/factory.yaml``)."""
+    try:
+        base = Path(factory_config()["paths"]["tickets"])
+    except Exception:
+        base = Path("tickets")
+    return base / TARGET_STATION
+
+
+def imported_file() -> Path:
+    """Duplikat-Liste neben der Queue (``tickets/.imported.json``)."""
+    try:
+        base = Path(factory_config()["paths"]["tickets"])
+    except Exception:
+        base = Path("tickets")
+    return base / ".imported.json"
 
 
 def deck():
@@ -69,10 +99,10 @@ def deck():
 
 
 def load_state():
-    if os.path.exists(IMPORTED_FILE):
+    path = imported_file()
+    if path.exists():
         try:
-            with open(IMPORTED_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            data = json.loads(path.read_text(encoding="utf-8"))
             return data.get("card_ids", [])
         except (json.JSONDecodeError, OSError):
             pass
@@ -80,9 +110,9 @@ def load_state():
 
 
 def save_state(card_ids):
-    os.makedirs(os.path.dirname(IMPORTED_FILE), exist_ok=True)
-    with open(IMPORTED_FILE, "w", encoding="utf-8") as f:
-        json.dump({"card_ids": card_ids}, f, indent=2)
+    path = imported_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"card_ids": card_ids}, indent=2), encoding="utf-8")
 
 
 def normalize_filename(title):
@@ -93,15 +123,33 @@ def normalize_filename(title):
     return stem if stem else "untitled"
 
 
-def create_ticket_file(card_id, title, description, dry_run):
-    os.makedirs(TICKETS_DIR, exist_ok=True)
-    filename = normalize_filename(title) + ".md"
-    filepath = os.path.join(TICKETS_DIR, filename)
+def ticket_file_for(card_id, title, directory):
+    """Pfad der Ticketdatei für eine Karte (ohne zu schreiben).
+
+    Bei gleichem Titel, aber anderer Card-ID wird die ID angehängt, damit
+    keine fremde Karte überschrieben wird.
+    """
+    directory = Path(directory)
+    stem = normalize_filename(title)
+    candidate = directory / (stem + ".md")
+    if candidate.exists():
+        try:
+            existing = candidate.read_text(encoding="utf-8")
+        except OSError:
+            existing = ""
+        if "Card ID: %s" % card_id not in existing:
+            candidate = directory / ("%s-%s.md" % (stem, card_id))
+    return candidate
+
+
+def create_ticket_file(card_id, title, description, dry_run, directory=None, stack=None):
+    directory = Path(directory) if directory is not None else target_dir()
+    filepath = ticket_file_for(card_id, title, directory)
     content = (
         "# %s\n\n%s\n\n---\n"
         "Card ID: %s\nBoard: %s\nStack: %s\nImported: %s\n"
     ) % (
-        title, description, card_id, BOARD_NAME, STACK_TITLE,
+        title, description, card_id, BOARD_NAME, stack or ready_stack(),
         datetime.now().isoformat()
     )
     if dry_run:
@@ -109,8 +157,8 @@ def create_ticket_file(card_id, title, description, dry_run):
         print("[DRY-RUN]   Title: %s" % title)
         print("[DRY-RUN]   Card ID: %s" % card_id)
         return filepath
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write(content)
+    directory.mkdir(parents=True, exist_ok=True)
+    filepath.write_text(content, encoding="utf-8")
     print("[OK] Created: %s" % filepath)
     return filepath
 
@@ -130,12 +178,15 @@ def main(argv=None):
     if not args.once:
         parser.error("Must specify --once")
 
-    print("Deck Sync: board='%s', stack='%s'" % (BOARD_NAME, STACK_TITLE))
+    stack = ready_stack()
+    directory = target_dir()
+    print("Deck Sync: board='%s', stack='%s'" % (BOARD_NAME, stack))
+    print("Ziel: %s" % directory)
     print("Mode: %s" % ("DRY-RUN" if args.dry_run else "LIVE"))
     print()
 
     try:
-        cards = deck().cards(STACK_TITLE)
+        cards = deck().cards(stack)
     except (ConnectionError, OSError, FactoryError) as e:
         print("[ERROR] %s" % e, file=sys.stderr)
         return 1
@@ -154,11 +205,16 @@ def main(argv=None):
         description = card.get("description") or ""
 
         if card_id in imported_ids:
-            print("[SKIP] Card %s (%s) already imported." % (card_id, title))
-            skipped_count += 1
-            continue
+            if ticket_file_for(card_id, title, directory).exists():
+                print("[SKIP] Card %s (%s) already imported." % (card_id, title))
+                skipped_count += 1
+                continue
+            # Bekannt aus dem Zustand, aber in der Zielstation nicht vorhanden
+            # (z. B. Migration aus tickets/new oder Datei gelöscht): neu ablegen.
+            print("[INFO] Card %s (%s): Datei fehlt in %s — importiere erneut."
+                  % (card_id, title, directory))
 
-        create_ticket_file(card_id, title, description, args.dry_run)
+        create_ticket_file(card_id, title, description, args.dry_run, directory, stack)
         imported_ids.append(card_id)
         imported_count += 1
 
