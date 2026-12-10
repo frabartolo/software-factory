@@ -185,8 +185,9 @@ def cmd_worktree_test(args: argparse.Namespace) -> int:
         return 0
     try:
         if args.status and args.status.lower() in ("running", "started"):
-            path = worktree.create(ticket_id, path=path, status="running")
-            print(f"Worktree erstellt: {path}")
+            state = worktree.create(ticket_id, path=path, status="running")
+            verb = "wiederverwendet" if state.get("reused") else "erstellt"
+            print(f"Worktree {verb}: {state['path']}")
         elif args.status and args.status.lower() in ("done", "blocked"):
             path = worktree.remove(ticket_id, path=path, force=True)
             print(f"Worktree entfernt: {ticket_id}")

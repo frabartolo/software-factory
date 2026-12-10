@@ -100,4 +100,3 @@ Deck liefert den Besitzer einer Karte als Objekt mit `uid`, `primaryKey` und `di
 Diese Punkte sind festgelegt und im aktuellen Code noch offen.
 
 - `scripts/model_health.py` ändert die Agentenbesetzung nicht. `factory.py route-test` endet auch bei fehlendem flaps mit OK.
-- `scripts/worktree.py` löscht einen bestehenden Pfad bei `create` mit `worktree remove --force`.

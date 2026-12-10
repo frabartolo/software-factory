@@ -5,9 +5,14 @@ Jedes Ticket arbeitet in `work/<Ticket-ID>/` als isoliertes Worktree.
 Nach Report wird der Worktree sauber entfernt.
 
 API (auch als CLI):
-    python worktree.py create <ticket_id> [--path P] [--status S] [--model M]
-    python worktree.py remove <ticket_id> [--path P]
+    python worktree.py create <ticket_id> [--path P] [--status S] [--model M] [--force]
+    python worktree.py remove <ticket_id> [--path P] [--force]
     python worktree.py status <ticket_id> [--path P]
+
+Bestehende Arbeit wird nie stillschweigend gelöscht:
+  * `create` auf einem registrierten Worktree dieses Repos: wiederverwenden.
+  * `create` auf einem Pfad mit fremdem Inhalt: Abbruch (nur `--force` löscht).
+  * `remove` ohne `--force`: Abbruch bei ungeklärten Änderungen im Worktree.
 """
 from __future__ import annotations
 
@@ -65,6 +70,64 @@ def _state_file(path: Path) -> Path:
     return path / "factory_state.json"
 
 
+def _registered_worktrees(repo_root: Path) -> set[Path]:
+    """Vom Haupt-Repo registrierte Worktree-Pfade (resolve)."""
+    r = _git(["worktree", "list", "--porcelain"], cwd=repo_root, check=False)
+    paths: set[Path] = set()
+    for line in r.stdout.splitlines():
+        if line.startswith("worktree "):
+            raw = line[len("worktree "):].strip()
+            if raw:
+                paths.add(Path(raw).resolve())
+    return paths
+
+
+def _stale_leftover(path: Path) -> bool:
+    """Verzeichnis enthält nichts außer dem generierten State-File (Crash-Rest)."""
+    try:
+        entries = list(path.iterdir())
+    except OSError:
+        return False
+    return all(e.name == "factory_state.json" for e in entries)
+
+
+def _uncommitted_changes(path: Path) -> list[str]:
+    """Ungeklärte Änderungen im Worktree (das eigene State-File zählt nicht)."""
+    r = _git(["status", "--porcelain", "--untracked-files=all"],
+             cwd=path, check=False)
+    if r.returncode != 0:
+        return []
+    changes = []
+    for line in r.stdout.splitlines():
+        stripped = line.strip()
+        if stripped and stripped != "?? factory_state.json":
+            changes.append(stripped)
+    return changes
+
+
+def _write_state(path: Path, ticket_id: str, status: str, model: str,
+                 reuse: bool = False) -> dict:
+    """Schreibt factory_state.json; bei Wiederverwendung bleibt das alte `start`."""
+    start = None
+    if reuse:
+        sf = _state_file(path)
+        if sf.exists():
+            try:
+                start = json.loads(sf.read_text(encoding="utf-8")).get("start")
+            except ValueError:
+                start = None
+    state = {
+        "ticket_id": ticket_id,
+        "start": start or datetime.now().astimezone().isoformat(),
+        "status": status,
+        "model": model,
+        "path": str(path),
+        "reused": reuse,
+    }
+    _state_file(path).write_text(json.dumps(state, indent=2), encoding="utf-8")
+    return state
+
+
 def _default_path(ticket_id: str, repo: Optional[Path] = None) -> Path:
     repo_root = Path(repo).resolve() if repo else Path(__file__).resolve().parents[1]
     return repo_root / "work" / ticket_id
@@ -78,44 +141,54 @@ def _resolve_repo_root(repo: Optional[Path]) -> Path:
 
 def create(ticket_id: str, path: Optional[Path] = None,
            repo: Optional[Path] = None, status: str = "running",
-           model: str = "") -> dict:
+           model: str = "", force: bool = False) -> dict:
     """Legt einen isolierten Git-Worktree unter `path` an.
 
     `path` default: `work/<ticket_id>/` relativ zum Repo-Root.
     `repo` default: Repo-Root oberhalb von worktree.py.
     Schreibt factory_state.json (ticket_id, start, status, model, path).
+
+    Existiert der Pfad schon, wird vorhandene Arbeit geschützt:
+      * registriertes Worktree dieses Repos: wiederverwenden (`reused: True`),
+        eigene Änderungen und Dateien bleiben erhalten.
+      * leeres Verzeichnis oder reiner State-File-Rest: gefahrlos neu angelegt.
+      * fremder Inhalt, anderes Repo oder eine Datei: Abbruch mit Fehler.
+      * `force=True`: bestehendes Worktree/Verzeichnis bewusst entfernen.
     """
     path = _resolve_path(ticket_id, path, repo)
     repo_root = _resolve_repo_root(repo)
 
-    # Sauberer Zustand: stale/inaktive Worktree-Registry-Entries entfernen,
-    # damit `worktree add` auf dem Ziel-Pfad succeeds.
+    # Sauberer Zustand: stale/inaktive Worktree-Registry-Entries entfernen.
     _git(["worktree", "prune"], cwd=repo_root, check=False)
     if path.exists():
-        if path.is_dir():
-            # Bestehendes (ggf. inaktiv/detached) Worktree: force-remove
-            _git(["worktree", "remove", "--force", str(path)], cwd=repo_root, check=False)
+        if path.resolve() in _registered_worktrees(repo_root):
+            # Eigenes, aktives Worktree: wiederverwenden statt löschen —
+            # sonst gingen uncommittete Änderungen eines Vorlaufs verloren.
+            return _write_state(path, ticket_id, status, model, reuse=True)
+        if force:
+            _git(["worktree", "remove", "--force", str(path)],
+                 cwd=repo_root, check=False)
             shutil.rmtree(str(path), ignore_errors=True)
-        elif path.is_file():
-            path.unlink()
+        elif path.is_dir() and _stale_leftover(path):
+            shutil.rmtree(str(path), ignore_errors=True)
+        elif path.is_dir() and not any(path.iterdir()):
+            path.rmdir()
+        else:
+            raise RuntimeError(
+                f"Pfad existiert und ist kein Worktree dieses Repos: {path}. "
+                "Abbruch statt Überschreiben — mit --force bewusst entfernen."
+            )
 
     # `git worktree add` legt den Ziel-Pfad (inkl. Parent-Verzeichnisse) selbst an.
     r = _git(["worktree", "add", "--detach", str(path)], cwd=repo_root, check=False)
     if r.returncode != 0:
-        # Sauber abbrechen: Registry auflösen + evtl. angelegtes Verzeichnis löschen
+        # Sauber abbrechen: Registry auflösen + evtl. von git angelegtes Verzeichnis löschen
         _git(["worktree", "prune"], cwd=repo_root, check=False)
-        shutil.rmtree(str(path), ignore_errors=True)
+        if path.is_dir():
+            shutil.rmtree(str(path), ignore_errors=True)
         raise RuntimeError(f"git worktree add fehlgeschlagen: {r.stderr.strip()}")
 
-    state = {
-        "ticket_id": ticket_id,
-        "start": datetime.now().astimezone().isoformat(),
-        "status": status,
-        "model": model,
-        "path": str(path),
-    }
-    _state_file(path).write_text(json.dumps(state, indent=2), encoding="utf-8")
-    return state
+    return _write_state(path, ticket_id, status, model)
 
 
 def status(ticket_id: str, path: Optional[Path] = None,
@@ -144,10 +217,21 @@ def remove(ticket_id: str, path: Optional[Path] = None,
 
     Nutzt das Haupt-Repo (Worktree-`.git`-Datei wird aufgesolgt),
     um die Gits Registry zu klären und das Verzeichnis zu löschen.
+
+    Ohne `force` wird abgebrochen, wenn das Worktree ungeklärte Änderungen
+    enthält (das generierte factory_state.json zählt nicht als Änderung).
     """
     path = _resolve_path(ticket_id, path, repo)
     if not path.exists():
         return True  # nicht gefunden = nichts zu tun
+    if not force:
+        changes = _uncommitted_changes(path)
+        if changes:
+            preview = ", ".join(changes[:5])
+            raise RuntimeError(
+                f"Worktree {path} enthält ungeklärte Änderungen: {preview}. "
+                "Erst committen/verwerfen oder mit --force entfernen."
+            )
     main = Path(repo).resolve() if repo else _main_repo(path)
     cmd = ["worktree", "remove"]
     if force:
@@ -155,8 +239,8 @@ def remove(ticket_id: str, path: Optional[Path] = None,
     cmd.append(str(path))
     r = _git(cmd, cwd=main, check=False)
     if r.returncode != 0:
-        # git konnte das Worktree nicht (z. B. dirty): Verzeichnis zwangsweise
-        # entfernen und die Registry-Entries auflösen.
+        # git konnte das Worktree nicht entfernen (z. B. nur das State-File
+        # ist untracked): Verzeichnis löschen und Registry-Entries auflösen.
         shutil.rmtree(str(path), ignore_errors=True)
         _git(["worktree", "prune"], cwd=main, check=False)
     return True
@@ -183,7 +267,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         if args.command == "create":
             s = create(args.ticket_id, Path(args.path) if args.path else None,
-                       status=args.status, model=args.model)
+                       status=args.status, model=args.model, force=args.force)
             print(json.dumps(s, indent=2))
             return 0
         if args.command == "remove":
