@@ -30,9 +30,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -48,6 +48,9 @@ from factory_common import (
     extract_card_id,
     parse_kv_section,
     parse_sections,
+    resolve_project,
+    safe_checks,
+    FactoryError,
 )
 from locks import LockBusy, ticket_lock
 from validate_factory_schema import (
@@ -200,48 +203,110 @@ def cmd_worktree_test(args: argparse.Namespace) -> int:
         return 1
 
 
-def resolve_project(name: str) -> dict:
-    """Löst ein Projekt in projects.yaml auf."""
-    import yaml
-    path = ROOT / "config" / "projects.yaml"
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    projects = data.get("projects", {})
-    if name not in projects:
-        known = ", ".join(sorted(projects))
-        raise ValueError(f"Projekt '{name}' unbekannt. Verfügbar: {known}")
-    return projects[name]
-
-
 def cmd_check(args: argparse.Namespace) -> int:
-    """Führt die Checks eines Projekts aus (oder listet sie in dry-run)."""
-    project = resolve_project(args.repo)
-    checks = project.get("checks", [])
-    local_repo = project.get("local_repo", None)
+    """Führt die Checks eines Projekts aus (oder listet sie in dry-run).
+
+    Die Check-Befehle kommen ausschließlich aus der Projekt-Konfiguration
+    (config/projects.yaml) — nicht aus der Agent-Logik. Die Checks werden
+    im Repo-Verzeichnis (Job-Umgebung) ausgeführt und die Ergebnisse als
+    strukturierte JSON-Datei unter reports/checks/ gespeichert.
+    Fehlgeschlagene Checks werden protokolliert und die Ausführung läuft
+    fort; am Ende wird eine Zusammenfassung ausgegeben.
+    """
+    try:
+        project = resolve_project(args.repo)
+        checks = safe_checks(project.get("checks") or [])
+    except FactoryError as exc:
+        print(f"Fehler: {exc}", file=sys.stderr)
+        return 1
+
+    repo_path = project.get("resolved_repo")
     print(f"Projekt: {args.repo}")
+    print(f"  repo: {repo_path} ({project.get('repo_location')})")
     print(f"  checks: {len(checks)}")
     if args.dry_run:
         for i, c in enumerate(checks, 1):
             print(f"    {i}. {c}")
-        print("[dry-run] Keine Checks ausgeführt.")
-        return 0
+        if checks:
+            print("[dry-run] Keine Checks ausgeführt.")
+        else:
+            print("FEHLER: Projekt hat keine Checks konfiguriert (config/projects.yaml).")
+        return 1 if not checks else 0
+    if not checks:
+        print("FEHLER: Projekt hat keine Checks konfiguriert (config/projects.yaml).")
+        print("  Keine Check-Befehle wurden ausgeführt.")
+        return 1
+    if not repo_path or not Path(repo_path).exists():
+        print(f"FEHLER: Repo-Pfad existiert nicht: {repo_path}")
+        return 1
     results = []
     for c in checks:
+        start = time.monotonic()
         try:
-            cwd = os.path.abspath(os.path.join(str(ROOT), local_repo)) if local_repo else str(ROOT)
             res = subprocess.run(
-                c, shell=True, capture_output=True, text=True, cwd=cwd, timeout=300,
+                c, shell=True, capture_output=True, text=True, cwd=repo_path, timeout=300,
             )
             ok = res.returncode == 0
+            error = None
         except Exception as exc:
-            ok, res = False, None
-        results.append((ok, c))
+            ok, res, error = False, None, str(exc)
+        duration = round(time.monotonic() - start, 3)
+        record = {
+            "command": c,
+            "ok": ok,
+            "exit_code": res.returncode if res is not None else None,
+            "error": error,
+            "duration_seconds": duration,
+            "stdout": (res.stdout[-2000:] if res is not None and res.stdout else None),
+            "stderr": (res.stderr[-2000:] if res is not None and res.stderr else None),
+        }
+        results.append(record)
         marker = "OK " if ok else "FAIL"
         print(f"  {marker} {c}")
-        if not ok and res:
-            print(f"      stdout: {res.stdout[-300:]}" if res.stdout else "")
-            print(f"      stderr: {res.stderr[-300:]}" if res.stderr else "")
-    failed = sum(1 for ok, _ in results if not ok)
-    print(f"\nErgebnis: {len(results) - failed}/{len(results)} OK")
+        if not ok:
+            if error:
+                print(f"      error: {error}")
+            elif res.stdout:
+                print(f"      stdout: {res.stdout[-300:]}")
+            if res is not None and res.stderr:
+                print(f"      stderr: {res.stderr[-300:]}")
+    failed = sum(1 for r in results if not r["ok"])
+    summary = {
+        "total": len(results),
+        "passed": len(results) - failed,
+        "failed": failed,
+        "ok": failed == 0,
+    }
+    print(f"\nErgebnis: {summary['passed']}/{summary['total']} OK")
+
+    report_dir = ROOT / "reports" / "checks"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    moment = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    report_path = report_dir / f"{args.repo}-{moment}.json"
+    report_path.write_text(
+        json.dumps(
+            {
+                "repo": args.repo,
+                "repo_path": repo_path,
+                "repo_location": project.get("repo_location"),
+                "timestamp": now_iso(),
+                "checks": results,
+                "summary": summary,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ) + "\n",
+        encoding="utf-8",
+    )
+    print(f"  Report: {report_path}")
+    append_audit({
+        "project": args.repo,
+        "event": "project_checks_run",
+        "actor": actor_name("runner"),
+        "role": "runner",
+        "message": f"Checks für Projekt {args.repo}: "
+                   f"{summary['passed']}/{summary['total']} OK (Report: {report_path})",
+    })
     return 0 if failed == 0 else 1
 
 

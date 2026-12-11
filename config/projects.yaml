@@ -16,7 +16,7 @@ projects:
 
   cotrack:
     repo: https://github.com/IlianP/cotrack
-    local_repo: repos/cotrack
+    local_repo: /home/kiara/software-factory/repos/cotrack
     base_branch: main
     checks:
       - node --check src/worker.js
