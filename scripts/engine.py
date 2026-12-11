@@ -377,7 +377,13 @@ def llm_call(name, cfg, messages, max_tokens=LLM_MAX_TOKENS, timeout=LLM_TIMEOUT
             data = _send({**payload, "response_format": {"type": "json_object"}})
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="ignore").lower()
-            if exc.code == 400 and "response_format" in body:
+            # Variante 1: Der Server lehnt response_format ab (400).
+            # Variante 2: llama.cpp meldet fehlgeschlagenes Structured Output
+            # als Fehler (500/502, z. B. 'structured_output_failed' bei zu
+            # knapper Ausgabegrenze). Beides: ein Versuch ohne Erzwingung.
+            hints = ("response_format" in body or "json_object" in body
+                     or "structured_output" in body)
+            if hints or exc.code in (400, 422, 500, 502):
                 data = _send(payload)
             else:
                 raise
