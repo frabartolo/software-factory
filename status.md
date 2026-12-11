@@ -4,12 +4,12 @@
 
 ## 1. Kurzfassung
 
-- Branch `main`, **synchron mit `origin/main`** (Top-Commit `1ac3169`).
-- **164 Tests grün**, alle Module kompilieren.
+- Branch `main`, **synchron mit `origin/main`** (Top-Commit `8c4e078`).
+- **172 Tests grün**, alle Module kompilieren.
 - Alle Punkte aus der ursprünglichen Analyse sind umgesetzt und gepusht.
-- **Neu: opencode ist als Implementierungs-Backend eingebunden** (`worker.backend: opencode`, `worker.execute: true`) und im Selbsttest gegen echtes opencode bestanden.
-- **Erste Live-Läufe auf dem echten Deck** sind gelaufen: Intake (flaps) und Abhängigkeits-Gate funktionieren real; ein alter Intake-Bug hatte drei Karten korrumpiert — repariert + Ursache behoben.
-- kiara (llama.cpp auf 127.0.0.1:8080) ist **offline** (kein Prozess, von Hand gestartet). Pipeline und Worker laufen aktuell auf flaps-Ersatz.
+- **opencode ist als Implementierungs-Backend eingebunden** (`worker.backend: opencode`, `worker.execute: true`), Worker laufen in **isolierten Git-Worktrees**.
+- **Erster vollständiger Live-Durchlauf** (FACT-005): Implement → Review → Blocked/Failed wegen Karten-Widerspruch; Doku übernommen, Kette befreit. **FACT-002 läuft jetzt** durch die volle Kette.
+- kiara (llama.cpp lokal) ist seit Rechner-Neustart um 08:40 **wieder erreichbar** und als Implementierer im Einsatz.
 
 ---
 
@@ -17,6 +17,9 @@
 
 | Commit | Inhalt |
 |---|---|
+| `8c4e078` | `feat(worker)`: Worker-Prompt schützt Pipeline-Verzeichnisse + `docs/job-report.md` übernommen |
+| `959f4d4` | `feat(worker)`: Implementierungs-Worker läuft in isoliertem Git-Worktree |
+| `68cfe1a` | `fix(intake)`: Prepare-Agent liefert nur fehlende Abschnitte statt des Ganztextes |
 | `1ac3169` | `fix(llm)`: json_mode-Fallback bei llama.cpp `structured_output_failed` (502) |
 | `c15e6e5` | `fix(intake)`: JSON-Umschlag nie als Kartenbeschreibung + Reparatur-Werkzeug |
 | `867d48a` | `feat(worker)`: opencode als Implementierungs-Backend |
@@ -47,14 +50,29 @@ und `model_health`/`route-test` sind abgeschlossen und gepusht — Details in de
 
 ## 4. Live-Betrieb — Stand des ersten Durchlaufs
 
-Beobachtungen aus den echten `agent_pipeline.py --follow`-Läufen am 11.12.:
+**FACT-005 (Karte 101) — erster vollständiger Worker-Durchlauf (11.12.):**
 
-- **Intake funktioniert**: FACT-002 (Karte 98) wurde von flaps aufbereitet und von *Backlog → Ready* bewegt; das Abhängigkeits-Votum (FACT-005 offen) hielt die Implementierung korrekt zurück.
-- **Review existiert bereits auf einer Karte**: FACT-005 hat ältere Kommentare (Implementierer kiara → Prüfer flaps, Rückgabe wegen fehlender Nachweise) — aus einer Zeit vor diesem Repo-Stand.
-- **Ketten-Engpass**: FACT-002 braucht FACT-005; FACT-005 (Karte 101) ist die erste Karte im vollen Worker-Durchlauf (Intake → opencode-Implementierung → Review). Ein dritter Anlauf läuft.
-- Nach FACT-005 *Approved* öffnen FACT-002 → FACT-004 und FACT-008.
+1. Intake (flaps): vollständig → *Ready*; Implementierer (kiara, opencode-Worker) im
+   isolierten Worktree → *Waiting Review*; Prüfer (flaps) zwei Rückgaben →
+   **Blocked / Failed** („Done setzt nur ein Mensch").
+2. **Ursache war ein Karten-Widerspruch**: Beschreibung verbietet „schreibt keinen
+   Code", die Abnahme verlangt aber Code-Nachweise (`report-test`-Ausführung,
+   `find reports`). Ein reiner Doku-Implementierer konnte nie bestehen.
+3. Menschliche Entscheidung: FACT-005 bleibt Blocked; die **Doku-Artefakte wurden
+   übernommen** (`docs/job-report.md` — Feld-/Quellenmatrix mit `file:line`-Belegen
+   und offenen Fragen Q1–Q9). Worktree verworfen.
+4. **Kette befreit**: FACT-002 verliert die FACT-005-Dep (Report-Quellen existieren
+   bereits), Deps jetzt nur noch FACT-001/007/009 (Done) — mit Transparenz-Kommentar.
+5. Worker-Prompt verbietet jetzt das Ändern von `tickets/`, `state/`, `work/`, `deck/`
+   (der FACT-005-Worker hatte selbständig eine Ticketdatei verschoben).
 
-**Modell-Erreichbarkeit (11.12.):** flaps ✅ (`192.168.5.20:8080`), hathi ✅ (`192.168.5.26:8080`), kiara ❌ (Connection refused, llama.cpp lief manuell — Neustart nötig, Modelle under `~/bonsai-models/`, Build unter `~/bonsai-src/llama.cpp`). Solange kiara fehlt, weicht die Pipeline auf flaps/hathi aus (hathi→`strata/…`-Mapping in `worker.opencode.models`).
+**FACT-002 (Karte 98)** läuft seit 11.12. durch die volle Kette (Worker-Implementierung
+im Worktree `work/FACT-002`). Danach öffnen FACT-004 und FACT-008.
+
+**Modell-Erreichbarkeit (11.12., nach Rechner-Neustart):** kiara ✅ (llama-server seit
+08:40 wieder lokal, bonsai2-27b), flaps ✅, hathi ✅. Dieser llama-Build hat **keine**
+WebUI (`/` = 404); Aktivität sichtbar über `/slots` (`is_processing`), `nvidia-smi`
+oder die opencode-Session (`opencode session list` → `factory-<ticket>`).
 
 ---
 
@@ -82,7 +100,9 @@ Code, Config und Tests sind vollständig gepusht.
 
 ## 7. Nächste Schritte
 
-1. **Live-Kette vollenden**: FACT-005 durch Implementierung + Review bringen, dann FACT-002, dann die Ready-Karten FACT-004/FACT-008.
-2. **kiara neu starten** (manual, `~/bonsai-models/Ternary-Bonsai-2-27B-PTQ1_0-mtp-lean.gguf`), damit der Default-Implementierer wieder verfügbar ist — oder kiara in der Config herabstufen.
-3. Optional: kiara-Start als systemd-User-Unit, damit Health/Route stabil bleiben.
+1. **Live-Kette vollenden**: FACT-002 (läuft), danach die Ready-Karten FACT-004 und FACT-008.
+2. **Karten-Qualität**: FACT-005 zeigt, dass widersprüchliche Karten (Doku vs. Code-Nachweis)
+   den Worker blockieren — vor der Bearbeitung eines Ready-Kartenpaars Abnahme auf
+   ausführbare Nachweise prüfen (siehe `docs/job-report.md` offene Fragen Q1–Q9).
+3. Optional: kiara-Start als systemd-User-Unit, damit Health/Route nach Reboot stabil sind (08:40-Neustart hat es gezeigt).
 4. Optional: `factoryd.py` unter Locking (niedrige Priorität, wie bisher).
