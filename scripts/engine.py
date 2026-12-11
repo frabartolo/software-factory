@@ -635,6 +635,8 @@ def implement_prompt(ticket_id, norm) -> str:
         "Arbeite im aktuellen Verzeichnis und lege Dateien an oder ändere sie, "
         "damit der Auftrag erfüllt ist.\n"
         "Erfinde keine Zugangsdaten oder Repositories. Kein git push, merge oder deploy.\n"
+        "Die Verzeichnisse tickets/, state/, work/ und deck/ gehören der Factory-Pipeline — "
+        "verschiebe oder ändere dort nichts, das erledigen die Stationen.\n"
         "Fasse am Ende in wenigen Sätzen zusammen: welche Dateien du angelegt oder "
         "geändert hast und wie damit die Abnahme erfüllt ist.\n\n"
         + build_ticket_block(norm)
