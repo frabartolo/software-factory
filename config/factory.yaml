@@ -110,5 +110,18 @@ harness:
   #   - grep
 
 worker:
-  # Bootstrap führt keinen Implementierungs-Agenten aus.
-  execute: false
+  # true: Der Implementierungs-Agent darf laufen (Modell-Calls, Dateiarbeit).
+  execute: true
+  # Backend: 'engine' = eigener JSON-Tool-Loop (kleine lokale Modelle),
+  # 'opencode' = externer Coding-Agent über 'opencode run --auto'.
+  backend: opencode
+  opencode:
+    binary: opencode
+    # Factory-Modell -> opencode-Modell-ID (provider/model).
+    # flaps läuft in opencode unter Provider 'strata'.
+    # hathi (Ersatz) springt nur ein, wenn kiara fehlt — dann läuft er auf
+    # dem erreichbaren flaps-Provider, nicht auf kiara.
+    models:
+      kiara: kiara/bonsai2-27b
+      flaps: strata/qwen3.8-flash-next-iq3_s
+      hathi: strata/qwen3.8-flash-next-iq3_s

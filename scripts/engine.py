@@ -30,6 +30,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import ssl
 import subprocess
 import time
@@ -311,7 +312,13 @@ def parse_budget(budget_text: str) -> dict:
 def get_available_model(url: str, preferred: str):
     """Ollama OpenAI-kompatibel: GET /v1/models -> verfügbares Modell-Name."""
     try:
-        req = urllib.request.Request(url.rstrip("/") + "/models", method="GET")
+        req = urllib.request.Request(
+            url.rstrip("/") + "/models",
+            method="GET",
+            # llama.cpp liefert /v1/models nur, wenn der Client keine
+            # (fehlerhafte) Komprimierung verlangt — wie in model_health.
+            headers={"Accept": "application/json", "Accept-Encoding": "identity"},
+        )
         with urllib.request.urlopen(req, timeout=5) as r:
             data = json.loads(r.read().decode())
         models = [(m.get("id") or m.get("model")) for m in data.get("data", [])]
@@ -500,8 +507,8 @@ def execute_tool(tool, a, cwd, files):
         return "unbekanntes Werkzeug", f"tool {tool}"
 
 
-def do_work(ticket_id, norm, models, budget, workdir):
-    """Implementier-Agent: baut das Artefakt in workdir (Budget-beschränkt)."""
+def do_work_engine(ticket_id, norm, models, budget, workdir):
+    """Implementier-Agent im eigenen JSON-Tool-Loop (kleine lokale Modelle)."""
     os.makedirs(workdir, exist_ok=True)
     max_turns = int(budget.get("max_turns") or DEFAULT_TURNS)
     max_files = int(budget.get("max_files") or DEFAULT_FILES)
@@ -567,6 +574,128 @@ def do_work(ticket_id, norm, models, budget, workdir):
         "files": sorted(files),
         "errors": errors,
     }
+
+
+# =============================================================================
+# Worker-Backend: 'engine' (eigener Tool-Loop) oder 'opencode' (externer Agent)
+# =============================================================================
+def worker_backend() -> str:
+    """Worker-Backend aus config/factory.yaml; Default ist 'engine'."""
+    try:
+        return str((factory_config().get("worker") or {}).get("backend") or "engine").strip().lower()
+    except Exception:
+        return "engine"
+
+
+def opencode_config() -> dict:
+    try:
+        return dict((factory_config().get("worker") or {}).get("opencode") or {})
+    except Exception:
+        return {}
+
+
+def opencode_model_for(name) -> str:
+    """Factory-Modellname -> opencode-Modell-ID (provider/model). Leer, wenn unbekannt."""
+    mapped = str((opencode_config().get("models") or {}).get(name) or "").strip()
+    if mapped:
+        return mapped
+    # Eingebaute Zuordnung, wenn die Config fehlt: flaps läuft in opencode unter
+    # Provider 'strata'.
+    builtin = {
+        "kiara": "kiara/bonsai2-27b",
+        "flaps": "strata/qwen3.8-flash-next-iq3_s",
+    }
+    return builtin.get(name or "", "")
+
+
+def implement_prompt(ticket_id, norm) -> str:
+    """Arbeitsauftrag für externe Agenten (gleicher Ticket-Block wie der interne Loop)."""
+    return (
+        f"Du bist der Implementierungs-Worker des Factory-Tickets {ticket_id}. "
+        "Arbeite im aktuellen Verzeichnis und lege Dateien an oder ändere sie, "
+        "damit der Auftrag erfüllt ist.\n"
+        "Erfinde keine Zugangsdaten oder Repositories. Kein git push, merge oder deploy.\n"
+        "Fasse am Ende in wenigen Sätzen zusammen: welche Dateien du angelegt oder "
+        "geändert hast und wie damit die Abnahme erfüllt ist.\n\n"
+        + build_ticket_block(norm)
+    )
+
+
+def _snapshot_files(root_dir):
+    """relpath -> (größe, mtime). Dient der Änderungserkennung nach einem Worker-Lauf."""
+    out = {}
+    for base, _dirs, names in os.walk(root_dir):
+        for fn in names:
+            p = os.path.join(base, fn)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            out[os.path.relpath(p, root_dir)] = (st.st_size, st.st_mtime)
+    return out
+
+
+def _changed_files(before, workdir):
+    after = _snapshot_files(workdir)
+    return sorted(rel for rel, sig in after.items() if before.get(rel) != sig)
+
+
+def do_work_opencode(ticket_id, norm, models, budget, workdir):
+    """Implementier-Agent über 'opencode run' (nicht-interaktiv, --auto).
+
+    Gleiches Protokoll wie do_work_engine: ok/model/summary/files/errors.
+    Budget max_walltime ist die harte Zeitgrenze für den Agent-Prozess.
+    """
+    cfg = opencode_config()
+    binary = str(cfg.get("binary") or "opencode")
+    if not (shutil.which(binary) or os.path.isfile(binary)):
+        return {"ok": False, "model": None, "summary": "", "files": [],
+                "errors": [f"opencode nicht gefunden: {binary}"]}
+    model_name = models[0][0] if models else None
+    oc_model = opencode_model_for(model_name) if model_name else ""
+    if not oc_model:
+        return {"ok": False, "model": model_name, "summary": "", "files": [],
+                "errors": [f"kein opencode-Modell konfiguriert für Worker-Modell: {model_name or '?'}"]}
+    os.makedirs(workdir, exist_ok=True)
+    timeout_s = int(budget.get("max_walltime") or DEFAULT_WALLTIME)
+    cmd = [binary, "run", "--auto", "--model", oc_model,
+           "--title", f"factory-{ticket_id}", implement_prompt(ticket_id, norm)]
+    before = _snapshot_files(workdir)
+    started = time.monotonic()
+    try:
+        r = subprocess.run(cmd, cwd=workdir, timeout=timeout_s,
+                           capture_output=True, text=True)
+        rc, out, err = r.returncode, (r.stdout or ""), (r.stderr or "")
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "model": model_name, "summary": "",
+                "files": _changed_files(before, workdir), "turns": 0,
+                "errors": [f"walltime ({timeout_s}s) überschritten"]}
+    except OSError as exc:
+        return {"ok": False, "model": model_name, "summary": "", "files": [], "turns": 0,
+                "errors": [f"opencode-Aufruf fehlgeschlagen: {exc}"]}
+    summary = "\n".join((out or "").strip().splitlines()[-30:])
+    errors = [] if rc == 0 else [f"opencode exit {rc}: {(err or out).strip()[:500]}"]
+    return {
+        "ok": rc == 0,
+        "model": model_name,
+        "opencode_model": oc_model,
+        "summary": summary,
+        "turns": 1,
+        "files": _changed_files(before, workdir),
+        "seconds": round(time.monotonic() - started, 1),
+        "errors": errors,
+    }
+
+
+def do_work(ticket_id, norm, models, budget, workdir):
+    """Implementier-Agent: vermittelt zum konfigurierten Worker-Backend.
+
+    'engine' (Default): eigener JSON-Tool-Loop. 'opencode': externer
+    Coding-Agent über 'opencode run' — steuert das jeweils passende Modell.
+    """
+    if worker_backend() == "opencode":
+        return do_work_opencode(ticket_id, norm, models, budget, workdir)
+    return do_work_engine(ticket_id, norm, models, budget, workdir)
 
 
 # =============================================================================
