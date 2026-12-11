@@ -551,6 +551,51 @@ class PrepareGuardTest(unittest.TestCase):
         raw = "## Goal\n\ntun\n\n## Acceptance examples\n\n1. Normal case:\n   ok"
         self.assertTrue(self._prepare_with(raw)["usable"])
 
+    def test_sections_protocol_merges_without_echo(self) -> None:
+        from unittest import mock
+
+        import engine
+
+        card = {
+            "title": "T",
+            "description": "## Goal\n\nbestehendes Ziel\n\n## Budget\n\nmax_walltime: 30m\n",
+        }
+        raw = (
+            '{"sections":{"forbidden":"kein Code erfinden","checks":"pytest läuft"},'
+            '"questions":[],"dependencies":[]}'
+        )
+        with mock.patch.object(engine, "llm_call", return_value=raw):
+            from agent_pipeline import default_prepare
+
+            out = default_prepare(card, ("flaps", {}), "")
+        self.assertTrue(out["usable"])
+        desc = out["description"]
+        self.assertIn("bestehendes Ziel", desc)
+        self.assertIn("## Forbidden", desc)
+        self.assertIn("kein Code erfinden", desc)
+        self.assertIn("## Checks", desc)
+        self.assertIn("max_walltime: 30m", desc)
+
+
+class MergeSectionsTest(unittest.TestCase):
+    def test_replaces_existing_section(self) -> None:
+        from agent_pipeline import merge_sections
+
+        text = "## Goal\n\nalt\n\n## Checks\n\nalt-checks\n"
+        out = merge_sections(text, {"goal": "neu", "acceptance_examples": "1. Normal case:\n   ok"})
+        self.assertIn("## Goal\n\nneu", out)
+        self.assertIn("alt-checks", out)  # nicht ergänzter Abschnitt bleibt unangetastet
+        self.assertIn("## Acceptance examples", out)
+        self.assertNotIn("## Goal\n\nalt\n", out)
+
+    def test_keeps_unknown_sections(self) -> None:
+        from agent_pipeline import merge_sections
+
+        out = merge_sections("## Zieltext\n\nfreitext\n\n## Checks\n\nc\n", {"checks": "neu"})
+        self.assertIn("## Zieltext", out)
+        self.assertIn("freitext", out)
+        self.assertIn("neu", out)
+
 
 if __name__ == "__main__":
     unittest.main()

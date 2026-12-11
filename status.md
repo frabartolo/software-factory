@@ -1,110 +1,88 @@
 # Software-Factory — Status
 
-**Stand:** 2026-12-10
+**Stand:** 2026-12-11
 
 ## 1. Kurzfassung
 
-- Branch `main`, **6 Commits vor `origin/main`** (noch nicht gepusht).
-- **143 Tests grün**, alle Module kompilieren.
-- Aus der ursprünglichen Analyse sind **alle 10 Punkte umgesetzt** (inkl. Validator-Vereinheitlichung: ein gemeinsamer Parser).
-- Zusätzlich erledigt: der **Deck-Sync/Ready-Pfad**, die **Dedupe** in `.imported.json`, der **`worktree.py` force-remove**-Fix und **`model_health`/`route-test`**.
-- Arbeitsbaum ist **nicht clean**: ein echter Deck-Sync hat Laufzeitdateien erzeugt (Details in Abschnitt 5).
-- opencode -s ses_d9f7849f2ffeVQJoy377DUVfsg
+- Branch `main`, **synchron mit `origin/main`** (Top-Commit `1ac3169`).
+- **164 Tests grün**, alle Module kompilieren.
+- Alle Punkte aus der ursprünglichen Analyse sind umgesetzt und gepusht.
+- **Neu: opencode ist als Implementierungs-Backend eingebunden** (`worker.backend: opencode`, `worker.execute: true`) und im Selbsttest gegen echtes opencode bestanden.
+- **Erste Live-Läufe auf dem echten Deck** sind gelaufen: Intake (flaps) und Abhängigkeits-Gate funktionieren real; ein alter Intake-Bug hatte drei Karten korrumpiert — repariert + Ursache behoben.
+- kiara (llama.cpp auf 127.0.0.1:8080) ist **offline** (kein Prozess, von Hand gestartet). Pipeline und Worker laufen aktuell auf flaps-Ersatz.
 
 ---
 
-## 2. Commits
+## 2. Commits (aktuellster zuerst)
 
 | Commit | Inhalt |
 |---|---|
-| `bc28f86` | `chore(test)`: pytest-/ruff-Setup, `requirements-dev.txt` |
-| `79890fe` | `refactor`: gemeinsame Engine, Allowlist, strengere Validierung, Kleinstbugfixes |
-| `83607d1` | `feat`: Datei-Locking pro Ticket und Deck-Karte |
-| `28630fe` | `fix(deck)`: Ready-Karten nach `tickets/ready`, Runner liest diese Station |
-| `e9f6173` | `fix(worktree)`: vorhandene Arbeit schützen statt `force-remove` bei `create` |
-| `d688620` | `chore`: alte `work/*`-Reste gelöscht (180 MB, 3 getrackte Dateien bereinigt) |
+| `1ac3169` | `fix(llm)`: json_mode-Fallback bei llama.cpp `structured_output_failed` (502) |
+| `c15e6e5` | `fix(intake)`: JSON-Umschlag nie als Kartenbeschreibung + Reparatur-Werkzeug |
+| `867d48a` | `feat(worker)`: opencode als Implementierungs-Backend |
+| `951a3c0` | `fix(health)`: `--model` optional |
+| `bc28f86`…`d688620` | Analyse-Punkte 1–10, Deck-Sync, Locking, Worktree-Fix, Dedupe, Dedupe-Tests |
 
 ---
 
 ## 3. Erledigte Tätigkeiten
 
-| # | Analysepunkt | Status | Umsetzung |
-|---|---|---|---|
-| 1 | Zwei Runner-Systeme konsolidieren | ✅ | Neue `scripts/engine.py` als einzige Quelle für Modelle, LLM-Calls, Work-Loop und Checks. `runner.py` (1065 → ~480 Zeilen) und `agent_pipeline.py` importieren daraus. Modelle kommen aus `config/factory.yaml`. |
-| 2 | Shell-Blacklist → Allowlist | ✅ | `engine.command_allowed()` mit kuratierter Allowlist, segmentweiser Prüfung (`&&`, `;`, `\|`, Newlines), `git` nur lesend, Redirect-Schutz. Überschreibbar über `harness.allowed_commands`. |
-| 3 | `factory.py run-once` führt nichts aus | ✅ | Bewusst als reine **Übergabe** (ready → running) dokumentiert; Help-Text und Ausgabe verweisen klar auf `runner.py` / `agent_pipeline.py`. |
-| 4 | Fehlende Tests | ✅ | Neue Tests für `factory_common`, `validate_ticket`, Runner-Parsing, Allowlist, Locking, Deck-Sync. Dabei `extract_json`-Fenced-Block-Bug gefunden und behoben. |
-| 5 | Validator-Inkonsistenzen | ✅ | Gemeinsames `parse_kv_section` + `parse_sections` in `factory_common.py`; beide Validatoren teilen die Sektions-/KV-Logik. Budget-Listenmarker (`- max_walltime: 15m`, aus Deck übernommen) werden jetzt überall erkannt — das 3-von-4-Problem ist behoben. `validate_ticket` warnt zusätzlich bei fehlendem `Dependencies` und ungültigen Budget-Werten; `Dependencies` bleibt bewusst Warnung. |
-| 6 | Doppelte Ticket-Parsing-Logik | ✅ | Ein einziger Parser: `parse_sections` und `parse_kv_section` in `factory_common.py`, genutzt von `engine.py`, `validate_ticket.py`, `validate_factory_schema.py` und `factory.py`. Reduziert von 3 auf 1 Parser. `section_map` bzw. lokale `parse_sections` entfernt. |
-| 7 | Concurrent-Zugriff | ✅ | `scripts/locks.py`: `flock` pro Ticket/Karte unter `state/locks/`. Überspringen statt doppelt bearbeiten; Freigabe durch das OS. CLI: `status` / `acquire`. |
-| 8 | `card_id`-Extraktion | ✅ | Zentrale `factory_common.extract_card_id()` für `card_id:`, `card_id=`, `Card ID:` usw. Deck-Writeback erkennt jetzt auch `deck_sync`-Tickets. |
-| 9 | Projekt-Setup | ✅ | `pyproject.toml` (pytest + Ruff), `requirements-dev.txt`. `testpaths` begrenzt die Sammlung sauber auf `tests/`. |
-| 10 | Kleinstbugs | ✅ | `Agent-JJSON`-Tippfehler, `worktree.main`, `.gitworktree`-Prüfung, `scan` zeigt alle 7 Stationen, doppeltes Dateilesen, ungenutzte Imports. |
-| + | **Deck-Sync/Ready-Pfad** | ✅ | `deck_sync.py` → `tickets/ready`; `runner.py` liest `tickets/ready`; `factory.py run-once` ebenfalls. Migration bekannter Karten ohne Zieldatei. Titel-Kollisionen überschreiben nichts mehr. |
-| + | Doku | ✅ | README (Engine, Locking, Queue) und `docs/anforderungen.md` aktualisiert; erledigter Punkt aus „Noch nicht erfüllt“ entfernt. |
-| + | **`worktree.py` force-remove** | ✅ | `create` wiederverwendet registrierte Worktrees (eigene Änderungen bleiben), bricht bei fremdem Inhalt/anderem Repo ab; Löschen nur noch mit `--force`. `remove` ohne `--force` bricht bei ungeklärten Änderungen ab. 8 neue Tests + echter Selbsttest (`run_job.py worktree-test`) grün. |
-| + | **Dedupe in `.imported.json`** | ✅ | `deck_sync.py`: IDs werden nicht mehr doppelt angehängt; `load_state()` normalisiert bestehende Duplikate. `.imported.json` auf `[100, 107, 104, 108]` aufgeräumt. Tests: Re-Import ohne Duplikat + `load_state`-Dedupe. |
-| + | **`model_health` / `route-test`** | ✅ | `health --model <name>` funktioniert jetzt (vorher `unrecognized arguments`); prüft nur das genannte Modell. `route-test` prüft die echte Erreichbarkeit über `model_health.check_route`, zeigt die effektive Besetzung (inkl. Fallback) und beendet mit Fehler, wenn ein requiredes Modell fehlt — endet nicht mehr blind mit `[OK]`. Tests in `tests/test_model_health.py`. |
+Die Punkte 1–10 der ursprünglichen Analyse (Runner-Konsolidierung, Allowlist, Tests,
+Parser-Vereinheitlichung, Locking, `card_id`-Extraktion, Projekt-Setup, Kleinstbugs)
+sowie Deck-Sync/Ready-Pfad, `worktree`-force-remove-Fix, Dedupe in `.imported.json`
+und `model_health`/`route-test` sind abgeschlossen und gepusht — Details in der
+`git log`-Historie und früheren Ständen dieser Datei.
 
----
+**Neu am 11.12.:**
 
-## 4. Offene / geplante Tätigkeiten
-
-| Priorität | Thema | Warum |
+| Thema | Status | Umsetzung |
 |---|---|---|
-| 🟠 Niedrig | `factoryd.py` unter Locking | Nur Planung/Reports; kein echter Claim. Optional. |
-| 🟠 Niedrig | Ready-Dateien tracken oder ignorieren? | Vier `tickets/ready/*.md` sind ungetrackt (aus echtem Deck-Sync). `ready/` hat bisher nur `.gitkeep` getrackt — Entscheidung nötig (siehe Abschnitt 5). |
-| 🟠 Niedrig | Push nach `origin/main` | 6 lokale Commits + neue Änderungen warten auf Freigabe. |
+| opencode-Worker-Adapter | ✅ | `engine.do_work` vermittelt je nach `worker.backend`: `engine` (eigener JSON-Tool-Loop, Default) oder `opencode` (`opencode run --auto --model <id>` im Arbeitsverzeichnis, geänderte Dateien per Snapshot-Diff, Agent-Ausgabe als Zusammenfassung). Gleiches Protokoll (`ok/model/summary/files/errors`). Mapping Factory→opencode-Modelle über `worker.opencode.models`. 14 neue Tests. Echter Selbsttest: Datei wurde von opencode angelegt, Adapter meldete `ok=True`. |
+| `worker.execute: true` | ✅ | Der Implementierungs-Agent läuft jetzt echt (vorher Trockenlauf). |
+| `get_available_model`-Header | ✅ | Sendet `Accept-Encoding: identity` wie `model_health` (llama.cpp lieferte `/v1/models` sonst teils leer). |
+| Intake-JSON-Umschlag-Bug | ✅ | `default_prepare` verwarf abgeschnittene JSON-Antworten nicht → roher Umschlag `{"description": "…"` landete als Kartenbeschreibung auf FACT-005, FACT-010, FACT-013. `scripts/repair_card_description.py` hat den Markdown-Inhalt zurückgeschrieben (mit Transparenz-Kommentar pro Karte); `max_tokens` 3072→6144; Guard + 2 neue Tests. |
+| json_mode-Fallback | ✅ | llama.cpp antwortet bei zu knapper JSON-Erzwingung mit 502 `structured_output_failed`; `llm_call` versucht jetzt bei 400/422/500/502 einmal ohne `response_format`. 4 neue Tests. |
 
 ---
 
-## 5. Aktueller Arbeitsbaum — Auffälligkeiten
+## 4. Live-Betrieb — Stand des ersten Durchlaufs
 
-**Ungecommittete Code-Änderungen** (Dedupe, Validator-Vereinheitlichung, `model_health`/`route-test` + Tests) und **nicht committete Laufzeitdaten**:
+Beobachtungen aus den echten `agent_pipeline.py --follow`-Läufen am 11.12.:
+
+- **Intake funktioniert**: FACT-002 (Karte 98) wurde von flaps aufbereitet und von *Backlog → Ready* bewegt; das Abhängigkeits-Votum (FACT-005 offen) hielt die Implementierung korrekt zurück.
+- **Review existiert bereits auf einer Karte**: FACT-005 hat ältere Kommentare (Implementierer kiara → Prüfer flaps, Rückgabe wegen fehlender Nachweise) — aus einer Zeit vor diesem Repo-Stand.
+- **Ketten-Engpass**: FACT-002 braucht FACT-005; FACT-005 (Karte 101) ist die erste Karte im vollen Worker-Durchlauf (Intake → opencode-Implementierung → Review). Ein dritter Anlauf läuft.
+- Nach FACT-005 *Approved* öffnen FACT-002 → FACT-004 und FACT-008.
+
+**Modell-Erreichbarkeit (11.12.):** flaps ✅ (`192.168.5.20:8080`), hathi ✅ (`192.168.5.26:8080`), kiara ❌ (Connection refused, llama.cpp lief manuell — Neustart nötig, Modelle under `~/bonsai-models/`, Build unter `~/bonsai-src/llama.cpp`). Solange kiara fehlt, weicht die Pipeline auf flaps/hathi aus (hathi→`strata/…`-Mapping in `worker.opencode.models`).
+
+---
+
+## 5. Aktueller Arbeitsbaum
+
+Nur Laufzeitdaten sind ungecommittet:
 
 ```
- M factory.py
- M scripts/deck_sync.py
- M scripts/engine.py
- M scripts/factory_common.py
- M scripts/model_health.py
- M scripts/validate_factory_schema.py
- M scripts/validate_ticket.py
- M tests/test_deck_sync.py
- M tests/test_factory_common.py
- M tests/test_validate_ticket.py
-?? status.md
-?? tests/test_model_health.py
-?? tests/test_validate_factory_schema.py
-?? tickets/ready/fact-004-…md
-?? tickets/ready/fact-008-…md
-?? tickets/ready/fact-011-…md
-?? tickets/ready/fact-012-…md
+ M tickets/.imported.json   (echter deck_sync während der Live-Läufe)
 ```
 
-- Ein **echter** `deck_sync --once` ist um **17:19:28** gelaufen (nicht von mir — meine Läufe waren `--dry-run`). Er hat die vier Ready-Karten nun korrekt in `tickets/ready` materialisiert.
-- **Dedupe behoben**: Die doppelten IDs `[100, 107, 104, 108, 100, 107, 104, 108]` wurden auf `[100, 107, 104, 108]` aufgeräumt. Ursache war der Migrationspfad (bekannte Karten ohne Zieldatei werden erneut importiert und die ID erneut angehängt) — jetzt verhindert durch `if card_id not in imported_ids` sowie Dedupe in `load_state()`.
-- **Validator-Divergenz behoben**: Beide Validatoren teilen jetzt denselben Parser (`parse_kv_section`/`parse_sections` in `factory_common.py`). Alle 4 Ready-Tickets gelten bei **beiden**. `validate_ticket.py` warnt bei `fact-008` korrekt bei `max_files: 6model-routing` (Wert ist wirklich defekt — Kartentitel wurde mitconcateniert).
-- **`ready/`-Dateien tracken?** `tickets/ready/` hat bisher nur `.gitkeep` getrackt; die vier neuen Dateien sind ungetrackt. Entscheiden, ob sie mit ins Repo sollen oder als Laufzeitdaten ignoriert werden (siehe Abschnitt 4).
-- **Alte `work/*`-Reste**: ~~20 Verzeichnisse aus Altläufen~~ — am 10.12. auf Anweisung hin **komplett gelöscht** (180 MB). Drei davon waren versehentlich getrackt und werden mit `d688620` aus dem Repo entfernt; `work/*` bleibt Laufzeitverzeichnis.
+Code, Config und Tests sind vollständig gepusht.
 
 ---
 
 ## 6. Verifikation
 
-- `pytest`: **143 passed**
+- `pytest`: **164 passed**
 - `python3 -m py_compile scripts/*.py factory.py`: OK
-- Commit 2 wurde zusätzlich in einem temporären Worktree ausgecheckt und getestet (93 Tests grün) → Historie ist bisect-sicher.
-- `deck_sync --dry-run` gegen das echte Board: Ziel `tickets/ready`, korrekte Stack-/Board-/Queue-Erkennung.
-- `runner.py --once` bei leerer Ready-Queue: Exit 0 mit Board-Zusammenfassung.
-- `run_job.py worktree-test` gegen das echte Repo: `create`, `reuse`, `abort-wrong-repo` und Cleanup alle ok, Registry danach sauber.
-- **Beide Validatoren** auf den 4 Ready-Tickets: 4/4 gültig (`validate_factory_schema.py` und `validate_ticket.py` stimmen überein).
-- **`factory.py health --model <name>`**: kiara→exit 0, flaps (required, down)→exit 1, hathi (optional, down)→exit 0, unbekannt→exit 2.
-- **`factory.py route-test`**: zeigt kiara/hathi erreichbar, flaps nicht erreichbar → Fallback ausgegeben, Exit 1 (vorher blind `[OK]`/0).
+- Worker-Selbsttest (echt, ohne Deck): `engine.do_work_opencode` → `ok=True`, `files=['hello.txt']`, Zusammenfassung vorhanden.
+- `factory.py health`: flaps/hathi erreichbar, kiara abwesend (Exit 1, korrekt).
+- Live: Intake + Kommentar + Stack-Bewegung auf Karte 98 verifiziert; Beschreibung-Reparatur auf Karten 101/106/120 verifiziert.
 
 ---
 
-## 7. Vorschlag für die nächsten Schritte
+## 7. Nächste Schritte
 
-1. **Ready-Dateien entscheiden**: Ob die vier `tickets/ready/*.md` getrackt werden oder als Laufzeitdaten ignoriert werden (siehe Abschnitt 4).
-2. **Commit + Push** nach `origin/main` (6 bestehende Commits + neue Änderungen) — nur auf Freigabe.
+1. **Live-Kette vollenden**: FACT-005 durch Implementierung + Review bringen, dann FACT-002, dann die Ready-Karten FACT-004/FACT-008.
+2. **kiara neu starten** (manual, `~/bonsai-models/Ternary-Bonsai-2-27B-PTQ1_0-mtp-lean.gguf`), damit der Default-Implementierer wieder verfügbar ist — oder kiara in der Config herabstufen.
+3. Optional: kiara-Start als systemd-User-Unit, damit Health/Route stabil bleiben.
+4. Optional: `factoryd.py` unter Locking (niedrige Priorität, wie bisher).

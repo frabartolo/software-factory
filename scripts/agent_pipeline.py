@@ -24,6 +24,7 @@ from factory_common import (
     assert_no_secrets,
     check_transition,
     factory_config,
+    parse_sections,
     stack_name,
 )
 from locks import LockBusy, ticket_lock
@@ -753,6 +754,38 @@ def _complete(model: tuple[str, dict[str, Any]], system: str, user: str) -> str:
     )
 
 
+_SECTION_TITLES = {
+    "goal": "Goal",
+    "success_criteria": "Success criteria",
+    "acceptance_examples": "Acceptance examples",
+    "forbidden": "Forbidden",
+    "checks": "Checks",
+}
+
+_SECTION_ORDER = ["Goal", "Success criteria", "Acceptance examples", "Forbidden", "Checks", "Budget", "Dependencies"]
+
+
+def merge_sections(text: str, updates: dict[str, str]) -> str:
+    """Ersetzt einzelne '## '-Abschnitte im Kartentext, ohne ihn neu zu erfinden.
+
+    Der Prepare-Agent liefert nur die fehlenden Abschnitte — so muss er nie
+    den ganzen (langen) Kartentext als JSON zurückschreiben und kann dabei
+    nicht an der Ausgabegrenze abschneiden.
+    """
+    sections, _errors = parse_sections(text)
+    for key, title in _SECTION_TITLES.items():
+        value = str(updates.get(key) or "").strip()
+        if value:
+            sections[title] = value
+    rest = [name for name in sections if name not in _SECTION_ORDER]
+    parts = [
+        "## " + name + "\n\n" + sections[name].strip() + "\n"
+        for name in _SECTION_ORDER + sorted(rest)
+        if sections.get(name, "").strip()
+    ]
+    return "\n".join(parts).strip() + "\n"
+
+
 def default_prepare(card: dict[str, Any], model: tuple[str, dict[str, Any]], catalog: str) -> dict[str, Any]:
     import engine
 
@@ -765,14 +798,17 @@ def default_prepare(card: dict[str, Any], model: tuple[str, dict[str, Any]], cat
                 "content": (
                     "Du ergänzt einen Factory-Auftrag. Du schreibst keinen Code. "
                     "Erfinde keine Zugangsdaten und kein Repository. "
-                    "Was du aus Titel und Text ableiten kannst, schreibst du in die Abschnitte "
-                    "Goal, Success criteria, Acceptance examples, Forbidden, Checks, Budget. "
-                    "Acceptance examples enthalten Normalfall, Grenzfall und Fehlerfall. "
+                    "Du gibst NIEMALS den ganzen Kartentext zurück, sondern nur die Abschnitte, "
+                    "die fehlen oder unvollständig sind. Halte jeden Abschnitt kurz (max. 6 Zeilen). "
+                    "Erlaubte Schlüssel in sections: goal, success_criteria, acceptance_examples, "
+                    "forbidden, checks. Wenn du acceptance_examples ergänzt, nenne Normalfall, "
+                    "Grenzfall und Fehlerfall — vorhandene Beispiele knapp wiederholen. "
                     "Ist eine nötige Tatsache unbekannt, setze sie als Frage und lass den Abschnitt ehrlich. "
                     "dependencies enthält nur FACT-Nummern aus der Liste anderer Karten, und nur wenn diese Karte "
                     "deren Ergebnis braucht. Sonst eine leere Liste. "
                     "Antworte nur mit JSON: "
-                    '{"description":"...","questions":["..."],"dependencies":["FACT-001"]}'
+                    '{"sections":{"forbidden":"...","checks":"..."},'
+                    '"questions":["..."],"dependencies":["FACT-001"]}'
                 ),
             },
             {
@@ -785,16 +821,29 @@ def default_prepare(card: dict[str, Any], model: tuple[str, dict[str, Any]], cat
                 + str(card.get("description") or ""),
             },
         ],
-        max_tokens=6144,
+        max_tokens=4096,
     )
     parsed = engine.extract_json(raw)
-    if isinstance(parsed, dict) and (parsed.get("description") or parsed.get("questions") is not None or parsed.get("dependencies") is not None):
-        return {
-            "usable": True,
-            "description": str(parsed.get("description") or card.get("description") or ""),
-            "questions": parsed.get("questions") or [],
-            "dependencies": parsed.get("dependencies") or [],
-        }
+    if isinstance(parsed, dict):
+        description: str | None = None
+        if isinstance(parsed.get("sections"), dict):
+            description = merge_sections(
+                str(card.get("description") or ""),
+                {key: str(value) for key, value in parsed["sections"].items() if isinstance(value, str)},
+            )
+        elif parsed.get("description"):
+            description = str(parsed.get("description"))
+        if description and (
+            parsed.get("questions") is not None
+            or parsed.get("dependencies") is not None
+            or isinstance(parsed.get("sections"), dict)
+        ):
+            return {
+                "usable": True,
+                "description": description,
+                "questions": parsed.get("questions") or [],
+                "dependencies": parsed.get("dependencies") or [],
+            }
     if isinstance(raw, str) and raw.lstrip().startswith("{"):
         # Ein unlesbar gewordenes JSON (z. B. abgeschnitten) darf nie als
         # Beschreibung gespeichert werden — sonst landet der JSON-Umschlag
