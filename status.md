@@ -134,8 +134,15 @@ Code, Config und Tests sind vollständig gepusht.
 
 ## 7. Nächste Schritte
 
-1. **Live-Kette vollenden**: FACT-012 (läuft erneut, jetzt im echten Cotrack-Repo),
-   dann FACT-011 und FACT-008. Der erste FACT-012-Lauf verbrauchte 90 Minuten
+1. **Live-Kette vollenden**: FACT-012 (108) — zweiter Anlauf startet 18:35,
+   Worker arbeitet **im echten Cotrack-Repo** (Diff bis 19:01: `src/worker.js` +15,
+   `src/ui.html` +70, `src/mcp.js` +6, neue `migrations/0010_factory_status.sql` +
+   `tests/`, +91 Zeilen, **uncommitted im Worktree** `work/FACT-012/`). Walltime-
+   Grenze 20:05. Sauberer Wiedereinstieg nach Hochfahren:
+   `python3 scripts/agent_pipeline.py --follow --card 108` — das Worktree wird
+   wiederverwendet, existierende Arbeit bleibt erhalten; danach Review und
+   (menschlicher) Merge in `repos/cotrack`. Dann FACT-011 (107) und FACT-008 (104).
+   Hintergrund des ersten Anlaufs: Der erste FACT-012-Lauf verbrauchte 90 Minuten
    Walltime in einem Factory-Worktree, der `repos/cotrack` nie enthielt — der
    Agent baute ein Duplikat (`cotrack/` inkl. node_modules). Fix `077d8fa`:
    `project_repo(card)` erkennt Nicht-Factory-Projekte am Kartentitel und legt
