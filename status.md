@@ -4,11 +4,11 @@
 
 ## 1. Kurzfassung
 
-- Branch `main`, **synchron mit `origin/main`** (Top-Commit `8c4e078`).
-- **172 Tests grün**, alle Module kompilieren.
+- Branch `main`, **synchron mit `origin/main`** (Top-Commit `5a31feb`).
+- **176 Tests grün**, alle Module kompilieren.
 - Alle Punkte aus der ursprünglichen Analyse sind umgesetzt und gepusht.
 - **opencode ist als Implementierungs-Backend eingebunden** (`worker.backend: opencode`, `worker.execute: true`), Worker laufen in **isolierten Git-Worktrees**.
-- **Erster vollständiger Live-Durchlauf** (FACT-005): Implement → Review → Blocked/Failed wegen Karten-Widerspruch; Doku übernommen, Kette befreit. **FACT-002 läuft jetzt** durch die volle Kette.
+- **Erster vollständiger Live-Durchlauf** (FACT-005): Implement → Review → Blocked/Failed wegen Karten-Widerspruch; Doku übernommen, Kette befreit. **FACT-002 ist Approved** (Nachweis-Runde + menschliche Freigabe); FACT-004 läuft, FACT-008 ist dependencies-frei.
 - kiara (llama.cpp lokal) ist seit Rechner-Neustart um 08:40 **wieder erreichbar** und als Implementierer im Einsatz.
 
 ---
@@ -17,6 +17,10 @@
 
 | Commit | Inhalt |
 |---|---|
+| `5a31feb` | `fix(review)`: Prüfer wertet nur das letzte Arbeitsergebnis; Block zeigt Befunde |
+| `ebbf6b6` | `feat(runner)`: FACT-002 Arbeitsergebnis des Workers übernommen |
+| `30322a1` | `fix(worker)`: Datei-Liste per `git status` + `NACHWEIS`-Block im Prompt |
+| `d61468b` | `docs(status)`: Live-Durchlauf FACT-005, Kette befreit |
 | `8c4e078` | `feat(worker)`: Worker-Prompt schützt Pipeline-Verzeichnisse + `docs/job-report.md` übernommen |
 | `959f4d4` | `feat(worker)`: Implementierungs-Worker läuft in isoliertem Git-Worktree |
 | `68cfe1a` | `fix(intake)`: Prepare-Agent liefert nur fehlende Abschnitte statt des Ganztextes |
@@ -66,8 +70,22 @@ und `model_health`/`route-test` sind abgeschlossen und gepusht — Details in de
 5. Worker-Prompt verbietet jetzt das Ändern von `tickets/`, `state/`, `work/`, `deck/`
    (der FACT-005-Worker hatte selbständig eine Ticketdatei verschoben).
 
-**FACT-002 (Karte 98)** läuft seit 11.12. durch die volle Kette (Worker-Implementierung
-im Worktree `work/FACT-002`). Danach öffnen FACT-004 und FACT-008.
+**FACT-002 (Karte 98) — zweiter Worker-Durchlauf, Freigabe durch den Menschen:**
+Der erste Lauf blockierte an Adapter-Rauschen (Dateiliste meldete `__pycache__`/Locks
+als „Arbeitsergebnis") und daran, dass Beweise abgeschnitten wurden. Fixes: Datei-Liste
+jetzt via `git status` (Commit `30322a1`), Worker-Prompt verlangt `NACHWEIS:`-Block.
+Der zweite Lauf lieferte Nachweise (scan/run-once dry-run, ABGELEHNT BAD-001, No-Op) und
+einen echten Diff (`scripts/factory.py`, `scripts/run_job.py`) — die alte 2-Rückgaben-Regel
+blockierte aber, bevor die verbesserte Runde gewertet werden konnte. Menschliche
+Entscheidung: Diff übernommen (`ebbf6b6`), Regel korrigiert — Prüfer wertet nur das
+**letzte** Arbeitsergebnis, Blockier-Kommentar nennt die Befunde der letzten Runde
+(`5a31feb`) — und Karte auf **Approved** gesetzt (Policy-Ausnahme, im Audit als
+Menschen-Bewegung vermerkt).
+
+**FACT-004 (Karte 100) und FACT-008 (Karte 104)** sind jetzt dependencies-frei
+(FACT-006 und FACT-009 sind Done). FACT-004 läuft seit 11.12. durch die Kette.
+Offen bleibt die gegenseitige Abhängigkeit FACT-011 ↔ FACT-012 (Karten 107/108) —
+Zyklus, vor der Bearbeitung aufzulösen.
 
 **Modell-Erreichbarkeit (11.12., nach Rechner-Neustart):** kiara ✅ (llama-server seit
 08:40 wieder lokal, bonsai2-27b), flaps ✅, hathi ✅. Dieser llama-Build hat **keine**
