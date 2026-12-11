@@ -55,19 +55,10 @@ def plan_job(ticket: Ticket, *, dry_run: bool) -> dict[str, Any]:
     }
 
 
-def write_report(plan: dict[str, Any], *, reason: str) -> Path:
-    directory = root() / "reports"
-    directory.mkdir(parents=True, exist_ok=True)
-    moment = stamp()
+def render_report(plan: dict[str, Any], *, reason: str) -> str:
+    """Job-Report als Markdown — das Format, das write_report auf disk schreibt."""
     payload = dict(plan)
-    payload["timestamp"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     payload["reason"] = reason
-    json_path = directory / f"{plan['ticket_id']}-{moment}.json"
-    md_path = directory / f"{plan['ticket_id']}-{moment}.md"
-    json_path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
     lines = [
         f"# Job-Report {payload['ticket_id']}",
         "",
@@ -89,7 +80,23 @@ def write_report(plan: dict[str, Any], *, reason: str) -> Path:
     else:
         lines.append("- keine Checks konfiguriert")
     lines.append("")
-    md_path.write_text("\n".join(lines), encoding="utf-8")
+    return "\n".join(lines)
+
+
+def write_report(plan: dict[str, Any], *, reason: str) -> Path:
+    directory = root() / "reports"
+    directory.mkdir(parents=True, exist_ok=True)
+    moment = stamp()
+    payload = dict(plan)
+    payload["timestamp"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    payload["reason"] = reason
+    json_path = directory / f"{plan['ticket_id']}-{moment}.json"
+    md_path = directory / f"{plan['ticket_id']}-{moment}.md"
+    json_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    md_path.write_text(render_report(plan, reason=reason), encoding="utf-8")
     return json_path
 
 
