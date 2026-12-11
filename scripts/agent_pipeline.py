@@ -785,7 +785,7 @@ def default_prepare(card: dict[str, Any], model: tuple[str, dict[str, Any]], cat
                 + str(card.get("description") or ""),
             },
         ],
-        max_tokens=3072,
+        max_tokens=6144,
     )
     parsed = engine.extract_json(raw)
     if isinstance(parsed, dict) and (parsed.get("description") or parsed.get("questions") is not None or parsed.get("dependencies") is not None):
@@ -795,6 +795,11 @@ def default_prepare(card: dict[str, Any], model: tuple[str, dict[str, Any]], cat
             "questions": parsed.get("questions") or [],
             "dependencies": parsed.get("dependencies") or [],
         }
+    if isinstance(raw, str) and raw.lstrip().startswith("{"):
+        # Ein unlesbar gewordenes JSON (z. B. abgeschnitten) darf nie als
+        # Beschreibung gespeichert werden — sonst landet der JSON-Umschlag
+        # als Karteninhalt.
+        return {"usable": False, "error": "Antwort war kein lesbares JSON"}
     if isinstance(raw, str) and "## Goal" in raw and "## Acceptance examples" in raw:
         return {"usable": True, "description": raw, "questions": [], "dependencies": []}
     return {"usable": False, "error": "Antwort war kein JSON"}

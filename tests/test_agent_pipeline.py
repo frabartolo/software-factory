@@ -529,5 +529,28 @@ class DeckOwnerSerializationTest(unittest.TestCase):
         self.assertIsInstance(body["owner"], str)
         self.assertNotIsInstance(body["owner"], dict)
 
+
+class PrepareGuardTest(unittest.TestCase):
+    """default_prepare darf einen rohen JSON-Umschlag nie als Beschreibung liefern."""
+
+    def _prepare_with(self, raw: str):
+        from unittest import mock
+
+        import engine
+
+        with mock.patch.object(engine, "llm_call", return_value=raw):
+            from agent_pipeline import default_prepare
+
+            return default_prepare({"description": "alt", "title": "T"}, ("flaps", {}), "")
+
+    def test_truncated_json_envelope_is_rejected(self) -> None:
+        raw = '{\n"description": "## Goal\\n\\nFACT-005 ergänzt Factory-Meta um ein Jo'
+        self.assertFalse(self._prepare_with(raw)["usable"])
+
+    def test_plain_markdown_fallback_still_works(self) -> None:
+        raw = "## Goal\n\ntun\n\n## Acceptance examples\n\n1. Normal case:\n   ok"
+        self.assertTrue(self._prepare_with(raw)["usable"])
+
+
 if __name__ == "__main__":
     unittest.main()
