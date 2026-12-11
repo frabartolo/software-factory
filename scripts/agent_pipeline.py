@@ -616,9 +616,12 @@ def _send_back(
     source = stack_name("waiting_review")
     if return_count(comments) >= MAX_RETURNS:
         target = stack_name("blocked")
+        points_text = "\n".join(f"- {item}" for item in points) if points else "- (keine Befunde übermittelt)"
         text = (
             f"Prüfer ({reviewer[0]}): Die Karte geht nach {target}.\n"
             f"Begründung: Nach {MAX_RETURNS} Rückgaben liegt noch kein bestandenes Arbeitsergebnis vor.\n"
+            "Befunde der letzten Runde:\n"
+            f"{points_text}\n"
             "Done setzt nur ein Mensch."
         )
     else:
@@ -910,13 +913,17 @@ def default_critique(card: dict[str, Any], model: tuple[str, dict[str, Any]], wo
     text = _complete(
         model,
         "Du bist ein unabhängiger Prüfer. Du hast die Arbeit nicht gebaut. "
+        "Bewerte ausschließlich das letzte Arbeitsergebnis — frühere Runden und frühere "
+        "Rückgaben zählen nicht erneut. "
         "Suche Lücken gegenüber Ziel, Abnahme, Verboten und Abhängigkeiten. "
+        "Ein NACHWEIS-Block mit tatsächlich ausgeführten Befehlen und ihren Ausgaben ist "
+        "gültiger Nachweis; erfüllte Nachweise bedeuten pass. "
         "Antworte nur mit JSON: {\"pass\": true|false, \"reason\": \"...\", \"findings\": [\"...\"]}. "
         "pass ist nur true, wenn die genannten Dateien die Abnahme tragen. "
         "Eine leere Begründung ist kein Bestehen.",
         "AUFTRAG:\n"
         + str(card.get("description") or "")
-        + "\n\nARBEITSERGEBNIS:\n"
+        + "\n\nLETZTES ARBEITSERGEBNIS (das allein ist zu bewerten):\n"
         + work_comment,
     )
     return _json_verdict(text)

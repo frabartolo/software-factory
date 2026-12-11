@@ -250,6 +250,8 @@ class AgentPipelineTest(unittest.TestCase):
             card_id=14,
         )
         self.assertEqual(deck.where(14), stack_name("blocked"))
+        self.assertIn("Befunde der letzten Runde", deck.comments[14][-1])
+        self.assertIn("immer noch falsch", deck.comments[14][-1])
 
     def test_dry_run_writes_nothing(self) -> None:
         deck = MemoryDeck()
