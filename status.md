@@ -4,11 +4,11 @@
 
 ## 1. Kurzfassung
 
-- Branch `main`, **synchron mit `origin/main`** (Top-Commit `5a31feb`).
-- **176 Tests grün**, alle Module kompilieren.
+- Branch `main`, **synchron mit `origin/main`** (Top-Commit `f993dd4`).
+- **182 Tests grün**, alle Module kompilieren.
 - Alle Punkte aus der ursprünglichen Analyse sind umgesetzt und gepusht.
 - **opencode ist als Implementierungs-Backend eingebunden** (`worker.backend: opencode`, `worker.execute: true`), Worker laufen in **isolierten Git-Worktrees**.
-- **Erster vollständiger Live-Durchlauf** (FACT-005): Implement → Review → Blocked/Failed wegen Karten-Widerspruch; Doku übernommen, Kette befreit. **FACT-002 ist Approved** (Nachweis-Runde + menschliche Freigabe); FACT-004 läuft, FACT-008 ist dependencies-frei.
+- **Live-Kette läuft**: FACT-002 und FACT-004 sind **Approved** und gemergt; FACT-012 (Cotrack-Statusfelder) läuft, FACT-008 und danach FACT-011 sind blockfrei.
 - kiara (llama.cpp lokal) ist seit Rechner-Neustart um 08:40 **wieder erreichbar** und als Implementierer im Einsatz.
 
 ---
@@ -17,6 +17,9 @@
 
 | Commit | Inhalt |
 |---|---|
+| `f993dd4` | `feat(checks)`: FACT-004 Arbeitsergebnis übernommen (`factory.py check`) |
+| `2e5ffed` | `fix(deck)`: Kommentare chronologisch sortiert; Beweis im 1000-Zeichen-Limit |
+| `5926791` | `docs(status)`: FACT-002 Approved, Regelkorrektur |
 | `5a31feb` | `fix(review)`: Prüfer wertet nur das letzte Arbeitsergebnis; Block zeigt Befunde |
 | `ebbf6b6` | `feat(runner)`: FACT-002 Arbeitsergebnis des Workers übernommen |
 | `30322a1` | `fix(worker)`: Datei-Liste per `git status` + `NACHWEIS`-Block im Prompt |
@@ -70,6 +73,17 @@ und `model_health`/`route-test` sind abgeschlossen und gepusht — Details in de
 5. Worker-Prompt verbietet jetzt das Ändern von `tickets/`, `state/`, `work/`, `deck/`
    (der FACT-005-Worker hatte selbständig eine Ticketdatei verschoben).
 
+**FACT-004 (Karte 100) — dritter Durchlauf, vom Prüfer bestanden und gemergt:**
+Die beiden Rückgaben im ersten Anlauf beruhten auf einem Pipeline-Bug: die
+Nextcloud-Deck-API liefert Kommentare **neueste zuerst**, die Pipeline scannte sie
+als chronologisch — der Prüfer sah den ältesten (uralten Blocker-)Kommentar statt
+der neuen NACHWEIS-Blöcke. Fix in `2e5ffed`: `deck.list_comments` sortiert nach
+Kommentar-id, der Arbeitsergebnis-Kommentar hält garantiert das 1000-Zeichen-Limit
+der OCS-API (NACHWEIS-Anfang bleibt erhalten), plus Regressionstests. Runde 3:
+flaps bestand (dry-run + realer Check 3/3 OK + JSON-Report), Diff übernommen
+(`f993dd4`): `factory.py check --repo …` mit Konfigurations-Checks,
+JSON-Reporten unter `reports/checks/`, Fehler- und Grenzfall sauber gemeldet.
+
 **FACT-002 (Karte 98) — zweiter Worker-Durchlauf, Freigabe durch den Menschen:**
 Der erste Lauf blockierte an Adapter-Rauschen (Dateiliste meldete `__pycache__`/Locks
 als „Arbeitsergebnis") und daran, dass Beweise abgeschnitten wurden. Fixes: Datei-Liste
@@ -82,10 +96,12 @@ Entscheidung: Diff übernommen (`ebbf6b6`), Regel korrigiert — Prüfer wertet 
 (`5a31feb`) — und Karte auf **Approved** gesetzt (Policy-Ausnahme, im Audit als
 Menschen-Bewegung vermerkt).
 
-**FACT-004 (Karte 100) und FACT-008 (Karte 104)** sind jetzt dependencies-frei
-(FACT-006 und FACT-009 sind Done). FACT-004 läuft seit 11.12. durch die Kette.
-Offen bleibt die gegenseitige Abhängigkeit FACT-011 ↔ FACT-012 (Karten 107/108) —
-Zyklus, vor der Bearbeitung aufzulösen.
+**Kette (Stand 11.12. nach FACT-004):** FACT-002 und FACT-004 sind Approved,
+damit sind **FACT-008 (104)** und **FACT-012 (108)** dependencies-frei; FACT-012
+läuft seit 11.12. durch die Kette, danach wird **FACT-011 (107)** frei. Der
+Zyklus FACT-011 ↔ FACT-012 ist aufgelöst: FACT-012 (Statusfelder sichtbar
+machen) ist die Basiskarte, FACT-011 (Dropdown zum Ändern) baut auf ihrem Feld
+auf — beide Karten mit Transparenz-Kommentar umgeschrieben.
 
 **Modell-Erreichbarkeit (11.12., nach Rechner-Neustart):** kiara ✅ (llama-server seit
 08:40 wieder lokal, bonsai2-27b), flaps ✅, hathi ✅. Dieser llama-Build hat **keine**
@@ -118,7 +134,9 @@ Code, Config und Tests sind vollständig gepusht.
 
 ## 7. Nächste Schritte
 
-1. **Live-Kette vollenden**: FACT-002 (läuft), danach die Ready-Karten FACT-004 und FACT-008.
+1. **Live-Kette vollenden**: FACT-012 (läuft), dann FACT-011 und FACT-008.
+   Nach jeder Approved-Karte den Worker-Diff prüfen und mergen — gemergt wird
+   nie automatisch.
 2. **Karten-Qualität**: FACT-005 zeigt, dass widersprüchliche Karten (Doku vs. Code-Nachweis)
    den Worker blockieren — vor der Bearbeitung eines Ready-Kartenpaars Abnahme auf
    ausführbare Nachweise prüfen (siehe `docs/job-report.md` offene Fragen Q1–Q9).
