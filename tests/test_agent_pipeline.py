@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -575,6 +576,62 @@ class PrepareGuardTest(unittest.TestCase):
         self.assertIn("kein Code erfinden", desc)
         self.assertIn("## Checks", desc)
         self.assertIn("max_walltime: 30m", desc)
+
+
+class ImplementWorktreeTest(unittest.TestCase):
+    """default_implement nutzt ein isoliertes Git-Worktree, nie den Haupt-Checkout."""
+
+    def _card(self):
+        return {"id": 105, "title": "FACT-006 — Test", "description": SPEC}
+
+    def test_worktree_failure_aborts_without_work(self) -> None:
+        from unittest import mock
+
+        import engine
+        import worktree
+
+        with mock.patch.object(engine, "worker_worktree", return_value=True), \
+                mock.patch.object(worktree, "create", side_effect=RuntimeError("fremder Inhalt")), \
+                mock.patch.object(engine, "do_work") as dw:
+            from agent_pipeline import default_implement
+
+            out = default_implement(self._card(), ("flaps", {}))
+        self.assertFalse(out["ok"])
+        self.assertIn("Worktree-Anlage", out["errors"][0])
+        dw.assert_not_called()
+
+    def test_worktree_path_is_passed_to_do_work(self) -> None:
+        from unittest import mock
+
+        import engine
+        import worktree
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(engine, "worker_worktree", return_value=True), \
+                mock.patch.object(worktree, "create", return_value={"path": tmp}) as create, \
+                mock.patch.object(engine, "do_work", return_value={"ok": True, "summary": "s", "files": [], "errors": []}) as dw:
+            from agent_pipeline import default_implement
+
+            out = default_implement(self._card(), ("flaps", {}))
+        self.assertTrue(out["ok"])
+        create.assert_called_once()
+        self.assertEqual(str(dw.call_args.args[4]), tmp)
+
+    def test_plain_dir_when_worktree_disabled(self) -> None:
+        from unittest import mock
+
+        import engine
+        import worktree
+
+        with mock.patch.object(engine, "worker_worktree", return_value=False), \
+                mock.patch.object(worktree, "create") as create, \
+                mock.patch.object(engine, "do_work", return_value={"ok": True, "summary": "s", "files": [], "errors": []}) as dw:
+            from agent_pipeline import default_implement
+
+            out = default_implement(self._card(), ("flaps", {}))
+        self.assertTrue(out["ok"])
+        create.assert_not_called()
+        self.assertIn("/work/FACT-006", str(dw.call_args.args[4]))
 
 
 class MergeSectionsTest(unittest.TestCase):

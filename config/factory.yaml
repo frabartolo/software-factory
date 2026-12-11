@@ -115,6 +115,10 @@ worker:
   # Backend: 'engine' = eigener JSON-Tool-Loop (kleine lokale Modelle),
   # 'opencode' = externer Coding-Agent über 'opencode run --auto'.
   backend: opencode
+  # true: der Worker erhält ein isoliertes Git-Worktree (work/<ticket>/)
+  # statt eines Verzeichnisses im Haupt-Checkout — ein --auto-Agent kann
+  # sonst ungefragt im echten Arbeitsbaum ändern.
+  worktree: true
   opencode:
     binary: opencode
     # Factory-Modell -> opencode-Modell-ID (provider/model).

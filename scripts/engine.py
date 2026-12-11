@@ -593,6 +593,20 @@ def worker_backend() -> str:
         return "engine"
 
 
+def worker_worktree() -> bool:
+    """worker.worktree in config/factory.yaml; Default true.
+
+    true: der Implementierungs-Worker bekommt einen isolierten Git-Worktree
+    (work/<ticket>/) statt eines Verzeichnisses im Haupt-Checkout — sonst
+    könnte ein externer Agent (--auto) direkt im echten Arbeitsbaum ändern.
+    """
+    try:
+        val = (factory_config().get("worker") or {}).get("worktree", True)
+        return bool(val) if isinstance(val, bool) else str(val).strip().lower() in ("1", "true", "ja", "yes")
+    except Exception:
+        return True
+
+
 def opencode_config() -> dict:
     try:
         return dict((factory_config().get("worker") or {}).get("opencode") or {})

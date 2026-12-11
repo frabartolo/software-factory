@@ -803,9 +803,14 @@ def default_prepare(card: dict[str, Any], model: tuple[str, dict[str, Any]], cat
                     "Erlaubte Schlüssel in sections: goal, success_criteria, acceptance_examples, "
                     "forbidden, checks. Wenn du acceptance_examples ergänzt, nenne Normalfall, "
                     "Grenzfall und Fehlerfall — vorhandene Beispiele knapp wiederholen. "
-                    "Ist eine nötige Tatsache unbekannt, setze sie als Frage und lass den Abschnitt ehrlich. "
+                    "Ist eine nötige Tatsache unbekannt, setze sie als Frage. "
+                    "Fragen nur für echte Lücken: wenn der Auftrag ein Artefakt selbst "
+                    "definiert (z. B. ein Format), ist das keine offene Frage. "
                     "dependencies enthält nur FACT-Nummern aus der Liste anderer Karten, und nur wenn diese Karte "
-                    "deren Ergebnis braucht. Sonst eine leere Liste. "
+                    "deren Ergebnis braucht, um überhaupt beginnen zu können. Dass ihr Ergebnis "
+                    "später genutzt oder daraus abgeleitet wird, ist KEINE Abhängigkeit. "
+                    "Eine Abhängigkeit, die einen Kreis erzeugt (die andere Karte braucht schon "
+                    "diese Karte), ist unzulässig. Wenn der Text eine Abhängigkeit ausschließt, gilt der Text. "
                     "Antworte nur mit JSON: "
                     '{"sections":{"forbidden":"...","checks":"..."},'
                     '"questions":["..."],"dependencies":["FACT-001"]}'
@@ -879,6 +884,17 @@ def default_implement(card: dict[str, Any], model: tuple[str, dict[str, Any]], t
     norm["goal"] = goal
     ticket_id = ticket_label(card)
     workdir = Path(__file__).resolve().parent.parent / "work" / ticket_id
+    if engine.worker_worktree():
+        # Isoliertes Git-Worktree statt Haupt-Checkout: ein externer Agent
+        # (--auto) dürfte sonst direkt im echten Arbeitsbaum ändern.
+        import worktree as wt
+
+        try:
+            info = wt.create(ticket_id, status="implementing", model=model[0])
+        except (RuntimeError, OSError) as exc:
+            return {"ok": False, "summary": "", "files": [], "model": model[0],
+                    "errors": [f"Worktree-Anlage fehlgeschlagen: {exc}"]}
+        workdir = Path(str(info.get("path") or workdir))
     budget = engine.parse_budget(norm.get("budget", ""))
     work = engine.do_work(ticket_id, norm, [model], budget, workdir)
     return {

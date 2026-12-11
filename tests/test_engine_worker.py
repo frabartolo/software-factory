@@ -28,6 +28,16 @@ class WorkerBackendTest(unittest.TestCase):
         with config_with({"backend": "opencode"}):
             self.assertEqual(engine.worker_backend(), "opencode")
 
+    def test_worker_worktree_defaults_to_true(self) -> None:
+        with config_with({}):
+            self.assertTrue(engine.worker_worktree())
+
+    def test_worker_worktree_can_be_disabled(self) -> None:
+        with config_with({"worktree": False}):
+            self.assertFalse(engine.worker_worktree())
+        with config_with({"worktree": "false"}):
+            self.assertFalse(engine.worker_worktree())
+
     def test_do_work_dispatches_to_opencode(self) -> None:
         with config_with({"backend": "opencode"}), \
                 mock.patch.object(engine, "do_work_opencode", return_value={"ok": True}) as oc, \
