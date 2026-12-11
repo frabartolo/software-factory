@@ -5,7 +5,7 @@
 ## 1. Kurzfassung
 
 - Branch `main`, **synchron mit `origin/main`** (Top-Commit `f993dd4`).
-- **182 Tests grün**, alle Module kompilieren.
+- **186 Tests grün**, alle Module kompilieren.
 - Alle Punkte aus der ursprünglichen Analyse sind umgesetzt und gepusht.
 - **opencode ist als Implementierungs-Backend eingebunden** (`worker.backend: opencode`, `worker.execute: true`), Worker laufen in **isolierten Git-Worktrees**.
 - **Live-Kette läuft**: FACT-002 und FACT-004 sind **Approved** und gemergt; FACT-012 (Cotrack-Statusfelder) läuft, FACT-008 und danach FACT-011 sind blockfrei.
