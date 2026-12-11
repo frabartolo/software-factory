@@ -134,7 +134,13 @@ Code, Config und Tests sind vollständig gepusht.
 
 ## 7. Nächste Schritte
 
-1. **Live-Kette vollenden**: FACT-012 (läuft), dann FACT-011 und FACT-008.
+1. **Live-Kette vollenden**: FACT-012 (läuft erneut, jetzt im echten Cotrack-Repo),
+   dann FACT-011 und FACT-008. Der erste FACT-012-Lauf verbrauchte 90 Minuten
+   Walltime in einem Factory-Worktree, der `repos/cotrack` nie enthielt — der
+   Agent baute ein Duplikat (`cotrack/` inkl. node_modules). Fix `077d8fa`:
+   `project_repo(card)` erkennt Nicht-Factory-Projekte am Kartentitel und legt
+   das Worker-Worktree aus **dem** Repo an; Karten 107/108 bekamen ausführbare
+   Checks (package.json des Cotrack-Repos hat keine lint/build/test-Skripte).
    Nach jeder Approved-Karte den Worker-Diff prüfen und mergen — gemergt wird
    nie automatisch.
 2. **Karten-Qualität**: FACT-005 zeigt, dass widersprüchliche Karten (Doku vs. Code-Nachweis)
