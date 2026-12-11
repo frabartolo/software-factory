@@ -95,7 +95,18 @@ class DeckClient:
             prefix=self._ocs_prefix(),
         )
         if isinstance(payload, list):
-            return [item for item in payload if isinstance(item, dict)]
+            items = [item for item in payload if isinstance(item, dict)]
+
+            def comment_id(item: dict[str, Any]) -> int:
+                try:
+                    return int(item.get("id") or 0)
+                except (TypeError, ValueError):
+                    return 0
+
+            # Nextcloud liefert Kommentare neueste zuerst; die Pipeline scannt
+            # chronological (aelteste zuerst). Ohne diese Sortierung sieht der
+            # Pruefer den aeltesten statt des letzten Arbeitsergebnisses.
+            return sorted(items, key=comment_id)
         return []
 
     def add_comment(self, card_id: int, message: str) -> Any:

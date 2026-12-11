@@ -533,6 +533,57 @@ class DeckOwnerSerializationTest(unittest.TestCase):
         self.assertNotIsInstance(body["owner"], dict)
 
 
+class ReviewUsesLatestWorkCommentTest(unittest.TestCase):
+    def test_critique_sees_newest_not_oldest_work_comment(self) -> None:
+        deck = MemoryDeck()
+        deck.add(stack_name("waiting_review"), {"id": 21, "title": "FACT-021", "description": SPEC, "order": 0})
+        deck.add_comment(21, "Implementierer (kiara): die Karte bleibt in Running / In Arbeit.\n"
+                             "Begründung: altes Modell-Problem von vor Wochen.")
+        deck.add_comment(21, "Implementierer (kiara): Arbeitsergebnis für FACT-021.\n"
+                             "Dateien: hello.py\nZusammenfassung: NACHWEIS:\n$ pytest\n5 passed")
+        seen: list[str] = []
+
+        def critique(card, model, work):
+            seen.append(work)
+            return {"pass": True, "reason": "Nachweis vorhanden", "findings": []}
+
+        run_pipeline(
+            deck,
+            live_pair(),
+            assess=lambda card, model: {"pass": True, "reason": "ok"},
+            implement=lambda card, model, todos="": {"ok": True, "files": ["x.py"], "summary": "x", "errors": []},
+            critique=critique,
+            card_id=21,
+        )
+        self.assertEqual(len(seen), 1)
+        self.assertIn("NACHWEIS", seen[0])
+        self.assertNotIn("altes Modell-Problem", seen[0])
+        self.assertEqual(deck.where(21), stack_name("approved"))
+
+
+class WorkResultCommentTest(unittest.TestCase):
+    def test_stays_under_deck_comment_limit(self) -> None:
+        from agent_pipeline import _work_result_comment
+
+        comment = _work_result_comment(
+            "kiara",
+            "FACT-004",
+            ", ".join(f"datei-{i}.py" for i in range(60)),
+            "NACHWEIS:\nBefehl: pytest\n176 passed\n" + ("Fülltext " * 300),
+            stack_name("waiting_review"),
+        )
+        self.assertLessEqual(len(comment), 1000)
+        self.assertTrue(comment.startswith("Implementierer (kiara): Arbeitsergebnis"))
+        self.assertIn("NACHWEIS:", comment)  # Beweis-Anfang bleibt erhalten
+        self.assertIn("Die Karte liegt jetzt in", comment)
+
+    def test_short_inputs_pass_through(self) -> None:
+        from agent_pipeline import _work_result_comment
+
+        comment = _work_result_comment("kiara", "T-1", "a.py", "fertig", "Waiting Review / Gate")
+        self.assertIn("Dateien: a.py\nZusammenfassung: fertig\n", comment)
+
+
 class PrepareGuardTest(unittest.TestCase):
     """default_prepare darf einen rohen JSON-Umschlag nie als Beschreibung liefern."""
 

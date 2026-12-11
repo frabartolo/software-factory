@@ -706,7 +706,7 @@ def _worker_summary(out: str) -> str:
     lines = (out or "").strip().splitlines()
     marker = max((i for i, l in enumerate(lines) if l.strip().startswith("NACHWEIS")), default=None)
     chosen = lines[marker:] if marker is not None else lines[-40:]
-    return "\n".join(chosen[:120])[:6000]
+    return "\n".join(chosen[:120])[:1500]
 
 
 def do_work_opencode(ticket_id, norm, models, budget, workdir):

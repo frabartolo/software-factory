@@ -250,6 +250,23 @@ def _clip(text: str, limit: int = 1000) -> str:
     return cleaned[:limit]
 
 
+def _work_result_comment(model: str, ticket: str, listed: str, summary: str, review: str) -> str:
+    """Arbeitsergebnis-Kommentar innerhalb des 1000-Zeichen-Limits der
+    Nextcloud-Kommentar-API. Der Anfang der Zusammenfassung (bei Worker-Laeufen
+    der NACHWEIS-Block) bleibt erhalten, gekuerzt wird am Ende."""
+    head = f"Implementierer ({model}): Arbeitsergebnis für {ticket}.\n"
+    tail = f"\nDie Karte liegt jetzt in {review}. Freigabe prüft ein anderes Modell."
+    files_line = f"Dateien: {listed}\n"
+    budget = 1000 - len(head) - len(tail) - len("Zusammenfassung: ")
+    if len(files_line) > max(budget // 2, 0):
+        files_line = f"Dateien: {listed[: max(0, budget // 2 - 30)]} …(Liste gekürzt)\n"
+    budget -= len(files_line)
+    body = (summary or "(keine)").strip()
+    if len(body) > budget:
+        body = body[: max(0, budget - 15)].rstrip() + " …(gekürzt)"
+    return head + files_line + f"Zusammenfassung: {body}" + tail
+
+
 def post_comment(deck: Any, card_id: int, message: str, *, dry_run: bool) -> str | None:
     text = _clip(message)
     existing = deck.list_comments(card_id)
@@ -496,10 +513,7 @@ def step_implement(deck: Any, card: dict[str, Any], source: str, implementer: tu
     comment = post_comment(
         deck,
         int(card["id"]),
-        f"Implementierer ({implementer[0]}): Arbeitsergebnis für {ticket_label(card)}.\n"
-        f"Dateien: {listed}\n"
-        f"Zusammenfassung: {summary or '(keine)'}\n"
-        f"Die Karte liegt jetzt in {review}. Freigabe prüft ein anderes Modell.",
+        _work_result_comment(implementer[0], ticket_label(card), listed, summary, review),
         dry_run=False,
     )
     return _action(card, "implementer", implementer[0], source, review, comment, moved=True)
