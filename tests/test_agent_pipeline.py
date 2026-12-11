@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from agent_pipeline import run_pipeline  # noqa: E402
+import agent_pipeline as ap  # noqa: E402
 from factory_common import PolicyError, check_transition, stack_name  # noqa: E402
 
 
@@ -559,6 +560,63 @@ class ReviewUsesLatestWorkCommentTest(unittest.TestCase):
         self.assertIn("NACHWEIS", seen[0])
         self.assertNotIn("altes Modell-Problem", seen[0])
         self.assertEqual(deck.where(21), stack_name("approved"))
+
+
+class ProjectRepoTest(unittest.TestCase):
+    """Cotrack-Pilot-Karten brauchen ein Worktree des Cotrack-Repos —
+    repos/ ist nicht im Factory-Git und wäre in einem Factory-Worktree nie
+    vorhanden (Fabrikation von Duplikat-Konstrukten, walltime verpufft)."""
+
+    def _patched(self, td: str, resolved: str, projects: dict):
+        from unittest import mock
+
+        return (
+            mock.patch.object(ap, "projects_config", return_value={"projects": projects}),
+            mock.patch.object(ap, "resolve_project", return_value={"resolved_repo": resolved}),
+            mock.patch.object(ap, "root", return_value=Path(td)),
+        )
+
+    def test_cotrack_card_maps_to_cotrack_repo(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as td:
+            ext = Path(td, "repos", "cotrack")
+            ext.mkdir(parents=True)
+            p1, p2, p3 = self._patched(td, str(ext), {"factory": {}, "cotrack": {}})
+            with p1, p2, p3:
+                got = ap.project_repo({"title": "FACT-012 — Cotrack Pilot: Statusfelder",
+                                       "description": "in cotrack UI anzeigen"})
+            self.assertEqual(got, ext.resolve())
+
+    def test_factory_card_stays_on_factory_repo(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as td:
+            p1, p2, p3 = self._patched(td, str(Path(td)), {"factory": {}, "cotrack": {}})
+            with p1, p2, p3:
+                self.assertIsNone(ap.project_repo({"title": "FACT-002 — Factory-Meta: Runner",
+                                                   "description": "Datei-Queue"}))
+
+    def test_unknown_project_no_mapping(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as td:
+            p1, p2, p3 = self._patched(td, str(Path(td)), {})
+            with p1, p2, p3:
+                self.assertIsNone(ap.project_repo({"title": "FACT-999 — sonstiges",
+                                                   "description": "x"}))
+
+    def test_word_factory_in_title_does_not_outvote_cotrack(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as td:
+            ext = Path(td, "repos", "cotrack")
+            ext.mkdir(parents=True)
+            p1, p2, p3 = self._patched(td, str(ext), {"factory": {}, "cotrack": {}})
+            with p1, p2, p3:
+                got = ap.project_repo({"title": "FACT-012 — Cotrack Pilot: Factory-Statusfelder sichtbar",
+                                       "description": "x"})
+            self.assertEqual(got, ext.resolve())
 
 
 class WorkResultCommentTest(unittest.TestCase):

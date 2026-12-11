@@ -25,6 +25,9 @@ from factory_common import (
     check_transition,
     factory_config,
     parse_sections,
+    projects_config,
+    resolve_project,
+    root,
     stack_name,
 )
 from locks import LockBusy, ticket_lock
@@ -887,6 +890,35 @@ def default_assess(card: dict[str, Any], model: tuple[str, dict[str, Any]]) -> d
     return _json_verdict(text)
 
 
+def project_repo(card: dict[str, Any]) -> Path | None:
+    """Ziel-Repository einer Karte: das Nicht-Factory-Projekt aus
+    config/projects.yaml, dessen Name als Wort im Kartentitel vorkommt;
+    kein Treffer = Factory-Repo.
+
+    Nur Titel und nur Nicht-Factory-Namen: Cotrack-Karten tragen das Wort
+    „Factory“ im Titel (Factory-Statusfelder) und Factory-Karten erwähnen
+    cotrack in der Beschreibung — beides hat 2026-12-11 zu einem Lauf auf
+    falschem Fundament geführt (repos/ ist nicht im Factory-Git, das Worker-
+    Werktree enthielt die Cotrack-Quellen nie; der Agent baute ein Duplikat).
+    """
+    title = str(card.get("title") or "")
+    try:
+        names = [n for n in projects_config().get("projects", {}) if str(n).lower() != "factory"]
+    except Exception:
+        return None
+    for name in sorted(names, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(str(name))}\b", title, re.IGNORECASE):
+            try:
+                project = resolve_project(name)
+            except FactoryError:
+                continue
+            resolved = Path(str(project.get("resolved_repo") or ""))
+            if resolved.exists() and resolved.resolve() != Path(root()).resolve():
+                return resolved
+            return None
+    return None
+
+
 def default_implement(card: dict[str, Any], model: tuple[str, dict[str, Any]], todos: str = "") -> dict[str, Any]:
     import engine
 
@@ -907,7 +939,8 @@ def default_implement(card: dict[str, Any], model: tuple[str, dict[str, Any]], t
         import worktree as wt
 
         try:
-            info = wt.create(ticket_id, status="implementing", model=model[0])
+            info = wt.create(ticket_id, path=workdir, repo=project_repo(card),
+                             status="implementing", model=model[0])
         except (RuntimeError, OSError) as exc:
             return {"ok": False, "summary": "", "files": [], "model": model[0],
                     "errors": [f"Worktree-Anlage fehlgeschlagen: {exc}"]}
