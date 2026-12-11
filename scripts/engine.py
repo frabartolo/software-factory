@@ -637,6 +637,11 @@ def implement_prompt(ticket_id, norm) -> str:
         "Erfinde keine Zugangsdaten oder Repositories. Kein git push, merge oder deploy.\n"
         "Die Verzeichnisse tickets/, state/, work/ und deck/ gehören der Factory-Pipeline — "
         "verschiebe oder ändere dort nichts, das erledigen die Stationen.\n"
+        "Wenn die geforderte Implementierung bereits im Projekt existiert, erfinde keine "
+        "neuen Dateien, sondern belege die Abnahme mit den tatsächlichen Befehlen.\n"
+        "Antworte am Ende mit einem Block, der in einer eigenen Zeile mit 'NACHWEIS:' "
+        "beginnt: für jede Abnahmebedingung der ausgeführte Befehl und seine (gekürzte) "
+        "Ausgabe. Ohne diesen Block gilt die Arbeit als unbelegt.\n"
         "Fasse am Ende in wenigen Sätzen zusammen: welche Dateien du angelegt oder "
         "geändert hast und wie damit die Abnahme erfüllt ist.\n\n"
         + build_ticket_block(norm)
@@ -660,6 +665,48 @@ def _snapshot_files(root_dir):
 def _changed_files(before, workdir):
     after = _snapshot_files(workdir)
     return sorted(rel for rel, sig in after.items() if before.get(rel) != sig)
+
+
+def _git_changes(workdir):
+    """Änderungsliste aus `git status` — respektiert .gitignore.
+
+    Der reine Dateisnapshot meldete jeden __pycache__-, .pytest_cache- und
+    Lock-Rest als "Arbeitsergebnis" und machte die Review-Kommentare
+    unlesbar. In einem Git-Worktree (Worker-Lauf) ist git status die saubere
+    Quelle; kein Git-Verzeichnis -> None (Aufrufer fällt auf den Snapshot zurück).
+    """
+    if not os.path.exists(os.path.join(str(workdir), ".git")):
+        return None
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(workdir), "status", "--porcelain", "-uall"],
+            capture_output=True, text=True, timeout=20,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    files: list[str] = []
+    for line in (r.stdout or "").splitlines():
+        status, path = line[:2], line[3:].split(" -> ")[-1].strip().strip('"')
+        if path == "factory_state.json":
+            continue  # Pipeline-eigener State, kein Arbeitsergebnis
+        if status in ("??", "M ", " M", "A ", "AM", "AD", "D ", "R ", "C ", "T ", "U ") and path:
+            files.append(path)
+    return sorted(files)
+
+
+def _worker_files(before, workdir):
+    git = _git_changes(workdir)
+    return git if git is not None else _changed_files(before, workdir)
+
+
+def _worker_summary(out: str) -> str:
+    """Übernimmt den NACHWEIS-Block, sonst die letzten Zeilen der Agent-Ausgabe."""
+    lines = (out or "").strip().splitlines()
+    marker = max((i for i, l in enumerate(lines) if l.strip().startswith("NACHWEIS")), default=None)
+    chosen = lines[marker:] if marker is not None else lines[-40:]
+    return "\n".join(chosen[:120])[:6000]
 
 
 def do_work_opencode(ticket_id, norm, models, budget, workdir):
@@ -690,12 +737,12 @@ def do_work_opencode(ticket_id, norm, models, budget, workdir):
         rc, out, err = r.returncode, (r.stdout or ""), (r.stderr or "")
     except subprocess.TimeoutExpired:
         return {"ok": False, "model": model_name, "summary": "",
-                "files": _changed_files(before, workdir), "turns": 0,
+                "files": _worker_files(before, workdir), "turns": 0,
                 "errors": [f"walltime ({timeout_s}s) überschritten"]}
     except OSError as exc:
         return {"ok": False, "model": model_name, "summary": "", "files": [], "turns": 0,
                 "errors": [f"opencode-Aufruf fehlgeschlagen: {exc}"]}
-    summary = "\n".join((out or "").strip().splitlines()[-30:])
+    summary = _worker_summary(out)
     errors = [] if rc == 0 else [f"opencode exit {rc}: {(err or out).strip()[:500]}"]
     return {
         "ok": rc == 0,
@@ -703,7 +750,7 @@ def do_work_opencode(ticket_id, norm, models, budget, workdir):
         "opencode_model": oc_model,
         "summary": summary,
         "turns": 1,
-        "files": _changed_files(before, workdir),
+        "files": _worker_files(before, workdir),
         "seconds": round(time.monotonic() - started, 1),
         "errors": errors,
     }

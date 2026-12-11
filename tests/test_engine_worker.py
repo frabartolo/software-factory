@@ -74,6 +74,45 @@ class OpencodeModelMappingTest(unittest.TestCase):
             self.assertEqual(engine.opencode_model_for("unbekannt"), "")
 
 
+class WorkerSummaryAndFilesTest(unittest.TestCase):
+    def _git_repo(self, wd: str) -> None:
+        for args in (
+            ["git", "-C", wd, "init", "-q"],
+            ["git", "-C", wd, "config", "user.email", "f@factory"],
+            ["git", "-C", wd, "config", "user.name", "factory"],
+        ):
+            subprocess.run(args, check=True, capture_output=True)
+
+    def test_git_changes_ignore_ignored_and_state(self) -> None:
+        with tempfile.TemporaryDirectory() as wd:
+            self._git_repo(wd)
+            Path(wd, ".gitignore").write_text("__pycache__/\nreports/\n", encoding="utf-8")
+            Path(wd, "a.py").write_text("print(1)\n", encoding="utf-8")
+            subprocess.run(["git", "-C", wd, "add", "-A"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", wd, "commit", "-qm", "basis"], check=True, capture_output=True)
+            Path(wd, "__pycache__").mkdir()
+            Path(wd, "__pycache__", "a.pyc").write_text("x", encoding="utf-8")
+            Path(wd, "reports").mkdir()
+            Path(wd, "reports", "r.json").write_text("{}", encoding="utf-8")
+            Path(wd, "a.py").write_text("print(2)\n", encoding="utf-8")
+            Path(wd, "docs.md").write_text("neu\n", encoding="utf-8")
+            Path(wd, "factory_state.json").write_text("{}", encoding="utf-8")
+
+            self.assertEqual(engine._git_changes(wd), ["a.py", "docs.md"])
+
+    def test_non_git_dir_returns_none(self) -> None:
+        with tempfile.TemporaryDirectory() as wd:
+            self.assertIsNone(engine._git_changes(wd))
+
+    def test_worker_summary_prefers_nachweis_block(self) -> None:
+        out = "Denke nach...\nmehr Gelaber\nNACHWEIS:\n$ pytest\n172 passed\n"
+        self.assertEqual(engine._worker_summary(out), "NACHWEIS:\n$ pytest\n172 passed")
+
+    def test_worker_summary_falls_back_to_tail(self) -> None:
+        out = "\n".join(f"zeile {i}" for i in range(100))
+        self.assertTrue(engine._worker_summary(out).startswith("zeile 60"))
+
+
 class DoWorkOpencodeTest(unittest.TestCase):
     norm = {"goal": "Ein Skript bauen", "checks": "python3 -m py_compile a.py"}
     budget = {"max_walltime": 60, "max_turns": 5, "max_files": 5}
